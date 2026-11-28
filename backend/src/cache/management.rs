@@ -122,7 +122,7 @@ impl From<nar::OverviewPath> for OverviewPath {
   }
 }
 
-/// Paths are only listed for caches with edit access, like the search
+/// Paths are only listed for caches with edit access
 async fn cache_overview(auth: JwtAuth, db: Connection) -> Result<Json<CacheOverview>> {
   let caches = db.cache().edit_cache_ids(auth.user_id).await?;
   let most_accessed = db.nar().most_accessed_paths(caches.clone()).await?;
@@ -239,11 +239,12 @@ async fn search_store_paths(
   db: Connection,
   Json(req): Json<SearchStorePathsRequest>,
 ) -> Result<Json<Vec<SearchResult>>> {
+  // View access suffices: view users can already pull every path with a read token
   if db
     .cache()
     .cache_user_access(auth.user_id, path.uuid)
     .await?
-    != Some(AccessType::Edit)
+    .is_none()
   {
     bail!(FORBIDDEN, "Insufficient permissions");
   }

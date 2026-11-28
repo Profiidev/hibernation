@@ -605,17 +605,18 @@ async fn search_is_limited_to_100() {
 }
 
 #[tokio::test]
-async fn search_and_delete_path_require_edit_access() {
+async fn search_needs_view_and_delete_path_needs_edit_access() {
   let (server, cache, _) = setup().await;
   let user = create_user(&server).await;
+  let search = |user: &User| {
+    user
+      .auth(server.raw(Method::POST, &format!("/cache/management/{cache}/search")))
+      .json(&json!({ "query": "", "sort": "StorePath", "order": "Asc" }))
+      .send()
+  };
+  assert_eq!(search(&user).await.unwrap().status(), StatusCode::FORBIDDEN);
   grant_user(&*server.db().await, cache, user.id, AccessType::View).await;
-  let resp = user
-    .auth(server.raw(Method::POST, &format!("/cache/management/{cache}/search")))
-    .json(&json!({ "query": "", "sort": "StorePath", "order": "Asc" }))
-    .send()
-    .await
-    .unwrap();
-  assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+  assert_eq!(search(&user).await.unwrap().status(), StatusCode::OK);
   let resp = user
     .auth(server.raw(Method::DELETE, &format!("/cache/management/{cache}/path")))
     .json(&json!({ "store_path": "x" }))
