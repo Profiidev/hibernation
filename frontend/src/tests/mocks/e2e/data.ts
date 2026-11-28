@@ -76,6 +76,7 @@ export const mailSettings = {
 export const caches = {
   default: [
     {
+      has_write_access: true,
       name: 'main',
       public: true,
       quota: 10 * 1024 ** 3,
@@ -83,6 +84,7 @@ export const caches = {
       uuid: 'cache-main'
     },
     {
+      has_write_access: true,
       name: 'private',
       public: false,
       quota: 1024 ** 3,
