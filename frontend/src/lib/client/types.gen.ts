@@ -42,6 +42,7 @@ export type CacheDetails = {
 };
 
 export type CacheInfo = {
+  has_write_access: boolean;
   name: string;
   public: boolean;
   quota: number;

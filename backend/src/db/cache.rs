@@ -28,6 +28,8 @@ pub struct CacheInfo {
   size: Option<i64>,
   quota: i64,
   public: bool,
+  #[sea_orm(skip)]
+  has_write_access: bool,
 }
 
 #[derive(FromQueryResult)]
@@ -91,16 +93,21 @@ impl<'db> CacheTable<'db> {
 
     query = apply_user_filter(query, self.db, user, AccessType::View).await?;
 
-    Ok(
-      query
-        .group_by(cache::Column::Id)
-        .select_only()
-        .columns(cache::Column::iter())
-        .column_as(size_subquery(), "size")
-        .into_model::<CacheInfo>()
-        .all(self.db)
-        .await?,
-    )
+    let mut caches = query
+      .group_by(cache::Column::Id)
+      .select_only()
+      .columns(cache::Column::iter())
+      .column_as(size_subquery(), "size")
+      .into_model::<CacheInfo>()
+      .all(self.db)
+      .await?;
+
+    let edit_ids = self.edit_cache_ids(user).await?;
+    for cache in &mut caches {
+      cache.has_write_access = edit_ids.contains(&cache.id);
+    }
+
+    Ok(caches)
   }
 
   pub async fn list_caches_simple(&self, user: Uuid) -> Result<Vec<SimpleCacheInfo>> {
@@ -334,6 +341,11 @@ impl<'db> CacheTable<'db> {
       Ok(Some(AccessType::Edit))
     } else if access.contains(&AccessType::View)
       || user_permissions.contains(&CacheView::name().to_string())
+      // every logged-in user can view a public cache, matching list_caches
+      || cache::Entity::find_by_id(cache)
+        .one(self.db)
+        .await?
+        .is_some_and(|c| c.public)
     {
       Ok(Some(AccessType::View))
     } else {
@@ -535,9 +547,14 @@ async fn apply_user_filter<Q: QueryFilter>(
     AccessType::Edit => crate::utils::CacheEdit::name(),
   };
 
-  let hash_general_permission = GroupTable::new(db)
-    .user_hash_permissions(user, permission)
-    .await?;
+  let group_table = GroupTable::new(db);
+  let mut hash_general_permission = group_table.user_hash_permissions(user, permission).await?;
+  // edit on all caches implies viewing them, like cache_user_access
+  if !hash_general_permission && access_type == AccessType::View {
+    hash_general_permission = group_table
+      .user_hash_permissions(user, crate::utils::CacheEdit::name())
+      .await?;
+  }
 
   if !hash_general_permission {
     // If the user doesn't have the general permission, they must have specific access to the cache
@@ -580,6 +597,7 @@ mod test {
       size,
       quota: 1,
       public: true,
+      has_write_access: false,
     };
     assert_eq!(serde_json::to_value(info(None)).unwrap()["size"], 0);
     assert_eq!(serde_json::to_value(info(Some(42))).unwrap()["size"], 42);

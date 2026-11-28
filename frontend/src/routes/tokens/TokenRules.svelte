@@ -34,6 +34,8 @@
 
   const cacheName = (uuid: string) =>
     caches.find((c) => c.uuid === uuid)?.name ?? uuid;
+  const canWrite = (uuid: string) =>
+    caches.find((c) => c.uuid === uuid)?.has_write_access ?? false;
 
   const update = (i: number, patch: Partial<TokenRule>) => {
     // this needs to be done to trigger reactivity
@@ -109,7 +111,11 @@
               <Label class="flex items-center gap-2 capitalize">
                 <Checkbox
                   checked={rule[action]}
-                  {disabled}
+                  disabled={disabled ||
+                    // view-only caches can't grant push/delete, unchecking stays allowed
+                    (action !== 'pull' &&
+                      !rule[action] &&
+                      !canWrite(rule.cache))}
                   onCheckedChange={(checked) =>
                     update(i, { [action]: checked })}
                 />

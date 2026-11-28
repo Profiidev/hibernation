@@ -78,7 +78,7 @@ async fn list_and_details_shape() {
   let list: Value = resp.json().await.unwrap();
   assert_eq!(
     list,
-    json!([{ "uuid": cache, "name": "main", "size": 0, "quota": 1024 * 1024 * 1024, "public": true }])
+    json!([{ "uuid": cache, "name": "main", "size": 0, "quota": 1024 * 1024 * 1024, "public": true, "has_write_access": true }])
   );
 
   let a = TestNar::new("a-1.0", b"a");
@@ -162,6 +162,7 @@ async fn visibility_depends_on_access() {
     .collect::<Vec<_>>();
   names.sort();
   assert_eq!(names, ["granted", "main"]);
+  assert!(list.iter().all(|c| c["has_write_access"] == false));
 
   let get = |cache: Uuid| {
     let req = user.auth(server.raw(Method::GET, &format!("/cache/management/{cache}")));
@@ -178,6 +179,60 @@ async fn visibility_depends_on_access() {
   // Edit access through a group
   grant_group(&server, &db, private, user.id, AccessType::Edit).await;
   let body: Value = get(private).await.json().await.unwrap();
+  assert_eq!(body["has_write_access"], true);
+  let list: Vec<Value> = user
+    .auth(server.raw(Method::GET, "/cache/management"))
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+  let private_entry = list.iter().find(|c| c["name"] == "private").unwrap();
+  assert_eq!(private_entry["has_write_access"], true);
+}
+
+#[tokio::test]
+async fn global_edit_implies_view() {
+  let (server, _, _) = setup().await;
+  let private = server
+    .create_cache(
+      "private",
+      &CacheOptions {
+        public: false,
+        ..Default::default()
+      },
+    )
+    .await;
+  let user = create_user(&server).await;
+  let resp = server.post("/group", json!({ "name": "editors" })).await;
+  let group: Value = resp.json().await.unwrap();
+  let resp = server
+    .put(
+      "/group",
+      json!({ "uuid": group["uuid"], "name": "editors", "permissions": ["cache:edit"],
+              "users": [user.id], "caches": [] }),
+    )
+    .await;
+  assert_eq!(resp.status(), StatusCode::OK);
+
+  let list: Vec<Value> = user
+    .auth(server.raw(Method::GET, "/cache/management"))
+    .send()
+    .await
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+  assert_eq!(list.len(), 2);
+  assert!(list.iter().all(|c| c["has_write_access"] == true));
+  let resp = user
+    .auth(server.raw(Method::GET, &format!("/cache/management/{private}")))
+    .send()
+    .await
+    .unwrap();
+  assert_eq!(resp.status(), StatusCode::OK);
+  let body: Value = resp.json().await.unwrap();
   assert_eq!(body["has_write_access"], true);
 }
 
@@ -606,17 +661,34 @@ async fn search_is_limited_to_100() {
 
 #[tokio::test]
 async fn search_needs_view_and_delete_path_needs_edit_access() {
-  let (server, cache, _) = setup().await;
+  let (server, public, _) = setup().await;
+  let cache = server
+    .create_cache(
+      "private",
+      &CacheOptions {
+        public: false,
+        ..Default::default()
+      },
+    )
+    .await;
   let user = create_user(&server).await;
-  let search = |user: &User| {
+  let search = |user: &User, cache: Uuid| {
     user
       .auth(server.raw(Method::POST, &format!("/cache/management/{cache}/search")))
       .json(&json!({ "query": "", "sort": "StorePath", "order": "Asc" }))
       .send()
   };
-  assert_eq!(search(&user).await.unwrap().status(), StatusCode::FORBIDDEN);
+  // public caches are searchable without a grant
+  assert_eq!(
+    search(&user, public).await.unwrap().status(),
+    StatusCode::OK
+  );
+  assert_eq!(
+    search(&user, cache).await.unwrap().status(),
+    StatusCode::FORBIDDEN
+  );
   grant_user(&*server.db().await, cache, user.id, AccessType::View).await;
-  assert_eq!(search(&user).await.unwrap().status(), StatusCode::OK);
+  assert_eq!(search(&user, cache).await.unwrap().status(), StatusCode::OK);
   let resp = user
     .auth(server.raw(Method::DELETE, &format!("/cache/management/{cache}/path")))
     .json(&json!({ "store_path": "x" }))

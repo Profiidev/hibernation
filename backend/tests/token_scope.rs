@@ -488,6 +488,19 @@ async fn rules_cannot_exceed_user_access() {
     create(json!([rule(cache, &["push"], &[], &[])])).await,
     StatusCode::BAD_REQUEST
   );
+
+  // A public cache grants view access without an explicit grant
+  let public = server
+    .create_cache("public", &CacheOptions::default())
+    .await;
+  assert_eq!(
+    create(json!([rule(public, &["pull"], &[], &[])])).await,
+    StatusCode::OK
+  );
+  assert_eq!(
+    create(json!([rule(public, &["push"], &[], &[])])).await,
+    StatusCode::BAD_REQUEST
+  );
 }
 
 #[tokio::test]
