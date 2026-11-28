@@ -26,20 +26,13 @@
     {
       nixpkgs,
       flake-utils,
-      rust-overlay,
       nix-filter,
       ...
     }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ rust-overlay.overlays.default ];
-        };
-      in
-      {
-        packages.default = pkgs.rustPlatform.buildRustPackage {
+    let
+      mkHibernation =
+        pkgs:
+        pkgs.rustPlatform.buildRustPackage {
           pname = "hibernation";
           version = "0.4.6";
 
@@ -78,6 +71,19 @@
             };
           };
         };
+    in
+    (flake-utils.lib.eachDefaultSystem (
+      system:
+      let
+        pkgs = nixpkgs.legacyPackages.${system};
+      in
+      {
+        packages.default = mkHibernation pkgs;
       }
-    );
+    ))
+    // {
+      overlays.default = final: _: {
+        hibernation = mkHibernation final;
+      };
+    };
 }
