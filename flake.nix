@@ -26,20 +26,13 @@
     {
       nixpkgs,
       flake-utils,
-      rust-overlay,
       nix-filter,
       ...
     }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ rust-overlay.overlays.default ];
-        };
-      in
-      {
-        packages.default = pkgs.rustPlatform.buildRustPackage {
+    let
+      mkHibernation =
+        pkgs:
+        pkgs.rustPlatform.buildRustPackage {
           pname = "hibernation";
           version = "0.4.6";
 
@@ -71,13 +64,21 @@
           # reqwest refuses to build a client without CA certificates, the sandbox has none
           nativeCheckInputs = [ pkgs.cacert ];
 
-          cargoLock = {
-            lockFile = ./Cargo.lock;
-            outputHashes = {
-              "harmonia-nar-3.0.0" = "sha256-BovRI3p2KXwQ6RF49NqLc0uKP/Jk+yA8E0eqScaIP68=";
-            };
-          };
+          cargoHash = "sha256-5ypwJqTc/67UwliKls3EmoVd+oxjIicwN3jeUwt0dak=";
         };
+    in
+    (flake-utils.lib.eachDefaultSystem (
+      system:
+      let
+        pkgs = nixpkgs.legacyPackages.${system};
+      in
+      {
+        packages.default = mkHibernation pkgs;
       }
-    );
+    ))
+    // {
+      overlays.default = final: _: {
+        hibernation = mkHibernation final;
+      };
+    };
 }
