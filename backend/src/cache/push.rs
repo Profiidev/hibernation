@@ -360,7 +360,7 @@ async fn upload_path(
     .is_store_path_in_cache(cache.id, &req.store_path.to_string())
     .await?
   {
-    bail!("Store path is already in the cache");
+    bail!(CONFLICT, "Store path is already in the cache");
   }
 
   if !req.force {
@@ -373,7 +373,7 @@ async fn upload_path(
         && let Ok(res) = res.error_for_status()
         && res.status() == reqwest::StatusCode::OK
       {
-        bail!("Store path is already in the downstream cache");
+        bail!(CONFLICT, "Store path is already in the downstream cache");
       }
     }
   }

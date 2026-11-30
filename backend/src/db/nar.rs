@@ -159,7 +159,7 @@ impl<'db> NarTable<'db> {
             Some(sea_orm::SqlErr::UniqueConstraintViolation(_))
           ) =>
         {
-          centaurus::anyhow!(BAD_REQUEST, "Store path is already in the cache")
+          centaurus::anyhow!(CONFLICT, "Store path is already in the cache")
         }
         e => centaurus::anyhow!(INTERNAL_SERVER_ERROR, "DB Error: {e}"),
       })
