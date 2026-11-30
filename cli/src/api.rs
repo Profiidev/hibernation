@@ -188,19 +188,23 @@ impl ApiClient {
     )
   }
 
-  pub async fn upload_path(&self, info: &UploadPathRequest) -> Result<UploadPathResponse> {
+  /// Returns `None` if the path is already in the cache (or a downstream cache)
+  pub async fn upload_path(&self, info: &UploadPathRequest) -> Result<Option<UploadPathResponse>> {
     let res = self
       .req("/api/cache/push", Method::POST)?
       .json(info)
       .send()
-      .await?
-      .error_for_status()?;
+      .await?;
+    if res.status() == reqwest::StatusCode::CONFLICT {
+      return Ok(None);
+    }
+    let res = res.error_for_status()?;
 
     let res: UploadPathResponse = res
       .json()
       .await
       .context("Failed to parse upload path response")?;
-    Ok(res)
+    Ok(Some(res))
   }
 
   /// Uploads a chunk, adding the number of body bytes handed to the connection to `sent`
@@ -229,15 +233,19 @@ impl ApiClient {
     Ok(())
   }
 
-  pub async fn upload_finish(&self, upload_id: Uuid, body: UploadFinishRequest) -> Result<()> {
-    self
+  /// Returns `false` if a concurrent push stored the path first
+  pub async fn upload_finish(&self, upload_id: Uuid, body: UploadFinishRequest) -> Result<bool> {
+    let res = self
       .req(&format!("/api/cache/push/{}", upload_id), Method::PUT)?
       .json(&body)
       .send()
-      .await?
-      .error_for_status()?;
+      .await?;
+    if res.status() == reqwest::StatusCode::CONFLICT {
+      return Ok(false);
+    }
+    res.error_for_status()?;
 
-    Ok(())
+    Ok(true)
   }
 
   fn req(&self, path: &str, method: Method) -> Result<RequestBuilder> {
@@ -533,6 +541,7 @@ mod test {
         signature: "s".into(),
       })
       .await
+      .unwrap()
       .unwrap();
     assert_eq!(res.uuid, id);
     assert!(!res.nar_found);
@@ -544,16 +553,18 @@ mod test {
       .unwrap();
     assert_eq!(sent.load(std::sync::atomic::Ordering::Relaxed), 5);
 
-    api
-      .upload_finish(
-        id,
-        UploadFinishRequest {
-          file_hash: "h".into(),
-          file_size: 5,
-        },
-      )
-      .await
-      .unwrap();
+    assert!(
+      api
+        .upload_finish(
+          id,
+          UploadFinishRequest {
+            file_hash: "h".into(),
+            file_size: 5,
+          },
+        )
+        .await
+        .unwrap()
+    );
 
     // Errors map to Err
     let other = Uuid::new_v4();
@@ -576,6 +587,39 @@ mod test {
         .is_err()
     );
     assert!(api.test().await.is_err());
+  }
+
+  #[tokio::test]
+  async fn upload_conflict_means_already_present() {
+    let server = MockServer::start().await;
+    let id = Uuid::new_v4();
+    Mock::given(method("POST"))
+      .and(path("/api/cache/push"))
+      .respond_with(ResponseTemplate::new(409))
+      .mount(&server)
+      .await;
+    Mock::given(method("PUT"))
+      .and(path(format!("/api/cache/push/{id}")))
+      .respond_with(ResponseTemplate::new(409))
+      .mount(&server)
+      .await;
+    let api = client(&server);
+    let req = UploadPathRequest {
+      cache: Uuid::new_v4(),
+      force: false,
+      store_path: "p".into(),
+      nar_hash: "h".into(),
+      nar_size: 1,
+      deriver: None,
+      references: vec![],
+      signature: "s".into(),
+    };
+    assert!(api.upload_path(&req).await.unwrap().is_none());
+    let finish = UploadFinishRequest {
+      file_hash: "h".into(),
+      file_size: 5,
+    };
+    assert!(!api.upload_finish(id, finish).await.unwrap());
   }
 
   #[tokio::test]

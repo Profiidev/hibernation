@@ -456,7 +456,7 @@ async fn pg_unique_store_path_and_concurrent_push() {
   );
   let mut statuses = [a.status(), b.status()];
   statuses.sort();
-  assert_eq!(statuses, [StatusCode::OK, StatusCode::BAD_REQUEST]);
+  assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
   let rows = nar_info::Entity::find()
     .filter(nar_info::Column::StorePath.eq(racy.store_path.clone()))
     .all(&*db)

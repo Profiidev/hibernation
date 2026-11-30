@@ -302,7 +302,7 @@ async fn upload_worker(
     drop(lock);
 
     let mut reported = 0;
-    if let Err(result) = upload_path(
+    match upload_path(
       &mut conn,
       &api,
       &info,
@@ -314,10 +314,13 @@ async fn upload_worker(
     )
     .await
     {
-      error!("Failed to upload {}: {:?}", info.store_path, result);
-      error.store(true, Ordering::SeqCst);
-    } else {
-      info!("Successfully uploaded {}", info.store_path);
+      Ok(true) => info!("Successfully uploaded {}", info.store_path),
+      // Another push (e.g. a parallel CI job) stored the path first
+      Ok(false) => info!("{} is already in the cache, skipping", info.store_path),
+      Err(result) => {
+        error!("Failed to upload {}: {:?}", info.store_path, result);
+        error.store(true, Ordering::SeqCst);
+      }
     }
     // Account for the rest of the path, e.g. when it already existed or failed
     progress.inc(info.nar_size.saturating_sub(reported));
@@ -328,6 +331,7 @@ async fn upload_worker(
   }
 }
 
+/// Returns `false` if the path is already in the cache
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
 async fn upload_path(
@@ -339,7 +343,7 @@ async fn upload_path(
   signing_key: &KeyPair,
   progress: &Progress,
   reported: &mut u64,
-) -> Result<()> {
+) -> Result<bool> {
   let span = Span::current();
   if std::io::stdin().is_terminal() {
     span.pb_set_length(info.nar_size);
@@ -356,7 +360,7 @@ async fn upload_path(
   let nar_hash = to_nix_base32(info.nar_hash.as_ref());
   let signature = signing_key.sign(&info.store_path, &nar_hash, info.nar_size, &info.references);
 
-  let upload = api
+  let Some(upload) = api
     .upload_path(&UploadPathRequest {
       cache,
       force,
@@ -367,7 +371,10 @@ async fn upload_path(
       references: info.references.iter().map(|r| r.to_string()).collect(),
       signature,
     })
-    .await?;
+    .await?
+  else {
+    return Ok(false);
+  };
   let upload_id = upload.uuid;
 
   let mut hasher = Sha256::new();
@@ -435,9 +442,7 @@ async fn upload_path(
         file_size,
       },
     )
-    .await?;
-
-  Ok(())
+    .await
 }
 
 /// Read up to `size` bytes, less only at the end of the stream

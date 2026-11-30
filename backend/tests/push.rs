@@ -262,7 +262,7 @@ async fn info_downstream_with_path_prefix() {
   let resp = info(&server, &token, "main", &[&a.store_path], false).await;
   assert_eq!(resp.status(), StatusCode::NO_CONTENT);
   let resp = upload(&server, &token, &a.upload_request(cache, false)).await;
-  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+  assert_eq!(resp.status(), StatusCode::CONFLICT);
 }
 
 #[tokio::test]
@@ -379,12 +379,12 @@ async fn upload_rejects_invalid_signatures() {
 }
 
 #[tokio::test]
-async fn upload_already_present_is_bad_request() {
+async fn upload_already_present_is_conflict() {
   let (server, cache, token) = default_setup().await;
   let a = TestNar::new("a-1.0", b"a");
   server.push_path(&token, "main", &a).await;
   let resp = upload(&server, &token, &a.upload_request(cache, false)).await;
-  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+  assert_eq!(resp.status(), StatusCode::CONFLICT);
 }
 
 #[tokio::test]
@@ -399,7 +399,7 @@ async fn upload_present_downstream_unless_forced() {
   downstream_has(&downstream, &a).await;
 
   let resp = upload(&server, &token, &a.upload_request(cache, false)).await;
-  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+  assert_eq!(resp.status(), StatusCode::CONFLICT);
   let resp = upload(&server, &token, &a.upload_request(cache, true)).await;
   assert_eq!(resp.status(), StatusCode::OK);
 }

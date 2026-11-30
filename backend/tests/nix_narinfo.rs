@@ -371,7 +371,7 @@ async fn concurrent_pushes_of_same_path_never_duplicate() {
       .unwrap();
     statuses.push(resp.status());
   }
-  assert_eq!(statuses, [StatusCode::OK, StatusCode::BAD_REQUEST]);
+  assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
 
   let db = server.db().await;
   let rows = entity::nar_info::Entity::find().all(&*db).await.unwrap();
