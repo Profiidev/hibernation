@@ -8,7 +8,7 @@ use std::{
 use aide::{OperationIo, axum::ApiRouter};
 use axum::{
   Extension, Json,
-  body::{Body, Bytes},
+  body::{Body, Bytes, HttpBody},
   extract::{FromRequestParts, Path, Request},
 };
 use centaurus::{
@@ -58,6 +58,8 @@ const MAX_PARTS: usize = 10000;
 const MIN_PART_SIZE: u64 = 5 * 1024 * 1024;
 /// A client that stops sending without closing the connection would otherwise hold its upload permit forever
 const CHUNK_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Bounds how long a slow but still-sending client can hold its upload permit
+const CHUNK_TOTAL_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub fn router() -> ApiRouter {
   ApiRouter::new()
@@ -489,7 +491,13 @@ async fn upload_chunk(
     .await
     .context("Upload limiter closed")?;
 
-  let chunk = read_chunk(body.into_body(), CHUNK_IDLE_TIMEOUT).await?;
+  let chunk = tokio::time::timeout(
+    CHUNK_TOTAL_TIMEOUT,
+    read_chunk(body.into_body(), CHUNK_IDLE_TIMEOUT),
+  )
+  .await
+  .ok()
+  .status(StatusCode::REQUEST_TIMEOUT)??;
 
   let Some((nar_id, multipart)) = state.pending_uploads.get(&path.uuid).and_then(|upload| {
     let others = upload
@@ -538,8 +546,9 @@ async fn upload_chunk(
 
 /// Reads at most `CHUNK_SIZE` bytes, failing when no data arrives for `idle`
 async fn read_chunk(body: Body, idle: Duration) -> Result<Bytes> {
+  let cap = body.size_hint().upper().unwrap_or(0).min(CHUNK_SIZE as u64) as usize;
   let mut frames = body.into_data_stream();
-  let mut chunk = Vec::new();
+  let mut chunk = Vec::with_capacity(cap);
   loop {
     let Ok(frame) = tokio::time::timeout(idle, frames.next()).await else {
       bail!(REQUEST_TIMEOUT, "No chunk data received for {idle:?}");
