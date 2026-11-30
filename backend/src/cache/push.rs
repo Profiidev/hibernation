@@ -8,7 +8,7 @@ use std::{
 use aide::{OperationIo, axum::ApiRouter};
 use axum::{
   Extension, Json,
-  body::to_bytes,
+  body::{Body, Bytes, HttpBody},
   extract::{FromRequestParts, Path, Request},
 };
 use centaurus::{
@@ -56,6 +56,10 @@ use crate::{
 const MAX_PARTS: usize = 10000;
 /// S3 rejects completing a multipart upload with a part smaller than this, except the last one
 const MIN_PART_SIZE: u64 = 5 * 1024 * 1024;
+/// A client that stops sending without closing the connection would otherwise hold its upload permit forever
+const CHUNK_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Bounds how long a slow but still-sending client can hold its upload permit
+const CHUNK_TOTAL_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub fn router() -> ApiRouter {
   ApiRouter::new()
@@ -487,9 +491,13 @@ async fn upload_chunk(
     .await
     .context("Upload limiter closed")?;
 
-  let chunk = to_bytes(body.into_body(), CHUNK_SIZE)
-    .await
-    .status(StatusCode::PAYLOAD_TOO_LARGE)?;
+  let chunk = tokio::time::timeout(
+    CHUNK_TOTAL_TIMEOUT,
+    read_chunk(body.into_body(), CHUNK_IDLE_TIMEOUT),
+  )
+  .await
+  .ok()
+  .status(StatusCode::REQUEST_TIMEOUT)??;
 
   let Some((nar_id, multipart)) = state.pending_uploads.get(&path.uuid).and_then(|upload| {
     let others = upload
@@ -534,6 +542,26 @@ async fn upload_chunk(
   db.nar().touch_upload(nar_id).await?;
 
   Ok(())
+}
+
+/// Reads at most `CHUNK_SIZE` bytes, failing when no data arrives for `idle`
+async fn read_chunk(body: Body, idle: Duration) -> Result<Bytes> {
+  let cap = body.size_hint().upper().unwrap_or(0).min(CHUNK_SIZE as u64) as usize;
+  let mut frames = body.into_data_stream();
+  let mut chunk = Vec::with_capacity(cap);
+  loop {
+    let Ok(frame) = tokio::time::timeout(idle, frames.next()).await else {
+      bail!(REQUEST_TIMEOUT, "No chunk data received for {idle:?}");
+    };
+    let Some(frame) = frame else {
+      return Ok(chunk.into());
+    };
+    let frame = frame.status(StatusCode::BAD_REQUEST)?;
+    if chunk.len() + frame.len() > CHUNK_SIZE {
+      bail!(PAYLOAD_TOO_LARGE, "Chunk exceeds {CHUNK_SIZE} bytes");
+    }
+    chunk.extend_from_slice(&frame);
+  }
 }
 
 /// Assembles the uploaded parts into the final file and validates its content
@@ -781,6 +809,28 @@ mod tests {
 
   fn hash(data: &[u8]) -> String {
     to_nix_base32(&Sha256::digest(data))
+  }
+
+  #[tokio::test]
+  async fn read_chunk_returns_body() {
+    let chunk = read_chunk(Body::from(vec![7u8; 1000]), CHUNK_IDLE_TIMEOUT)
+      .await
+      .unwrap();
+    assert_eq!(chunk, vec![7u8; 1000]);
+  }
+
+  #[tokio::test]
+  async fn read_chunk_rejects_oversized_body() {
+    let body = Body::from(vec![0u8; CHUNK_SIZE + 1]);
+    assert!(read_chunk(body, CHUNK_IDLE_TIMEOUT).await.is_err());
+  }
+
+  #[tokio::test]
+  async fn read_chunk_times_out_on_stalled_body() {
+    let stalled =
+      stream::iter([Ok::<_, io::Error>(Bytes::from_static(b"start"))]).chain(stream::pending());
+    let res = read_chunk(Body::from_stream(stalled), Duration::from_millis(50)).await;
+    assert!(res.is_err());
   }
 
   #[tokio::test]
