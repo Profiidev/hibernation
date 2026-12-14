@@ -17,7 +17,7 @@ schemars = { version = "1.2.3", features = ["uuid1", "chrono04", "url2"] }
 path = "src/lib.rs"
 
 [dev-dependencies]
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 tokio = { version = "=1.54.1", features = [
   "macros",
   "rt-multi-thread",
