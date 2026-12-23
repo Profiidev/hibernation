@@ -31,7 +31,6 @@ async fn cli_token_accepted_from_every_source() {
   let reqs = [
     cache_test(&server).bearer_auth(&token),
     cache_test(&server).header("Cookie", format!("{JWT_COOKIE_NAME}={token}")),
-    server.raw(Method::GET, &format!("/cache/test?token={token}")),
     cache_test(&server).header(
       "Authorization",
       format!("Basic {}", BASE64_STANDARD.encode(format!("netrc:{token}"))),
@@ -40,6 +39,9 @@ async fn cli_token_accepted_from_every_source() {
   for req in reqs {
     assert_eq!(whoami(req).await, (StatusCode::OK, admin.clone()));
   }
+  // not from the query: URLs end up in proxy and access logs
+  let (status, _) = whoami(server.raw(Method::GET, &format!("/cache/test?token={token}"))).await;
+  assert_ne!(status, StatusCode::OK);
 }
 
 #[tokio::test]

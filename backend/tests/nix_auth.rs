@@ -137,12 +137,16 @@ async fn jwt_cookie() {
 }
 
 #[tokio::test]
-async fn token_query_parameter() {
+async fn token_query_parameter_is_rejected() {
+  // tokens in URLs end up in proxy and access logs, only headers and cookies carry them
   let c = private_cache().await;
   for (query, status) in [
-    (format!("token={}", c.token), StatusCode::OK),
-    (format!("token={}", c.jwt), StatusCode::OK),
-    (format!("other=1&token={}", c.token), StatusCode::OK),
+    (format!("token={}", c.token), StatusCode::UNAUTHORIZED),
+    (format!("token={}", c.jwt), StatusCode::UNAUTHORIZED),
+    (
+      format!("other=1&token={}", c.token),
+      StatusCode::UNAUTHORIZED,
+    ),
     ("other=x".to_string(), StatusCode::UNAUTHORIZED),
     ("token=".to_string(), StatusCode::UNAUTHORIZED),
     ("token=garbage".to_string(), StatusCode::UNAUTHORIZED),

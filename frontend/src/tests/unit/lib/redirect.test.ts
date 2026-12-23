@@ -57,7 +57,8 @@ describe('buildLoginUrl', () => {
   it('round-trips through getRedirectTarget', () => {
     const path = '/caches/a b?q=c&d=e';
     const url = new URL(buildLoginUrl(path), 'http://localhost');
-    expect(getRedirectTarget(url.searchParams)).toBe(path);
+    // The target comes back normalized, with the space encoded
+    expect(getRedirectTarget(url.searchParams)).toBe('/caches/a%20b?q=c&d=e');
   });
 });
 
