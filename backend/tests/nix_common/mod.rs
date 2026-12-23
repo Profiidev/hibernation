@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::common::{ADMIN_EMAIL, ADMIN_PASSWORD, JWT_COOKIE_NAME, TestServer, unique};
 
-pub const USER_PASSWORD: &str = "userpass123";
+pub const USER_PASSWORD: &str = "userpassword123";
 
 /// A non admin user plus its credentials.
 pub struct User {

@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::common::{JWT_COOKIE_NAME, TestServer, unique};
 
-pub const USER_PASSWORD: &str = "userpass123";
+pub const USER_PASSWORD: &str = "userpassword123";
 
 pub struct User {
   pub id: Uuid,
