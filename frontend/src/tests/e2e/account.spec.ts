@@ -188,7 +188,7 @@ test.describe('account password', () => {
 
     await expect(dialog.getByText('Old Password is required')).toBeVisible();
     await expect(
-      dialog.getByText('Password is required', { exact: true })
+      dialog.getByText('Password must be at least 12 characters long.')
     ).toBeVisible();
     await expect(
       dialog.getByText('Password Confirm is required')
