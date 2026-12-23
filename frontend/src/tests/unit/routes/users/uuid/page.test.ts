@@ -245,7 +245,7 @@ describe('user detail page: actions', () => {
     render(Page, { data: data() });
     await loaded();
     await fireEvent.click(btn(/reset password/i));
-    await type('New Password', 'secret1');
+    await type('New Password', 'secret123456');
     await confirm('Reset');
   };
 
@@ -254,7 +254,7 @@ describe('user detail page: actions', () => {
     await resetPw();
     await vi.waitFor(() =>
       expect(api.resetUserPassword).toHaveBeenCalledWith({
-        body: { new_password: 'enc(secret1)', uuid: 'u1' }
+        body: { new_password: 'enc(secret123456)', uuid: 'u1' }
       })
     );
     expect(toast.success).toHaveBeenCalledWith(
@@ -289,7 +289,7 @@ describe('user detail page: actions', () => {
     render(Page, { data: data({ user: { oidc_user: true } }) });
     await loaded();
     await fireEvent.click(btn(/convert to local user/i));
-    await type('New Password', 'secret1');
+    await type('New Password', 'secret123456');
     await confirm('Convert');
   };
 
@@ -298,7 +298,7 @@ describe('user detail page: actions', () => {
     await convert();
     await vi.waitFor(() =>
       expect(api.convertOidcUser).toHaveBeenCalledWith({
-        body: { new_password: 'enc(secret1)', uuid: 'u1' }
+        body: { new_password: 'enc(secret123456)', uuid: 'u1' }
       })
     );
     expect(toast.success).toHaveBeenCalledWith(

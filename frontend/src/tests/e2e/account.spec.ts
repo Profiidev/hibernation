@@ -137,7 +137,7 @@ test.describe('account password', () => {
     await dialog.getByPlaceholder('Old Password').fill('old-pass');
     await dialog
       .getByPlaceholder('New Password', { exact: true })
-      .fill('new-pass');
+      .fill('new-password');
     return dialog;
   };
 
@@ -150,7 +150,7 @@ test.describe('account password', () => {
       })
     );
     const dialog = await openDialog(page);
-    await dialog.getByPlaceholder('Confirm New Password').fill('new-pass');
+    await dialog.getByPlaceholder('Confirm New Password').fill('new-password');
     await dialog.getByRole('button', { name: 'Change Password' }).click();
 
     await expect(
@@ -161,7 +161,7 @@ test.describe('account password', () => {
       'new_password',
       'old_password'
     ]);
-    expect(body?.new_password).not.toBe('new-pass');
+    expect(body?.new_password).not.toBe('new-password');
   });
 
   test('rejects a mismatching confirmation', async ({ network, page }) => {
@@ -198,7 +198,7 @@ test.describe('account password', () => {
   test('flags a wrong old password (403)', async ({ network, page }) => {
     network.use(gen.handleUpdatePassword(() => fail(403)));
     const dialog = await openDialog(page);
-    await dialog.getByPlaceholder('Confirm New Password').fill('new-pass');
+    await dialog.getByPlaceholder('Confirm New Password').fill('new-password');
     await dialog.getByRole('button', { name: 'Change Password' }).click();
 
     await expect(dialog.getByText('Old password is incorrect')).toBeVisible();
@@ -207,7 +207,7 @@ test.describe('account password', () => {
   test('surfaces other failures', async ({ network, page }) => {
     network.use(gen.handleUpdatePassword(() => fail(500)));
     const dialog = await openDialog(page);
-    await dialog.getByPlaceholder('Confirm New Password').fill('new-pass');
+    await dialog.getByPlaceholder('Confirm New Password').fill('new-password');
     await dialog.getByRole('button', { name: 'Change Password' }).click();
 
     await expect(page.getByText('Error while updating password')).toBeVisible();

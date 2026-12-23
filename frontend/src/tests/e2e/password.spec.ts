@@ -99,8 +99,10 @@ test.describe('reset password', () => {
     );
     await gotoReady(page, '/password/reset?token=abc123');
 
-    await page.getByPlaceholder('Enter your new password').fill('secret123');
-    await page.getByPlaceholder('Confirm your new password').fill('secret123');
+    await page.getByPlaceholder('Enter your new password').fill('secret123456');
+    await page
+      .getByPlaceholder('Confirm your new password')
+      .fill('secret123456');
     await page.getByRole('button', { name: 'Reset Password' }).click();
 
     await expect(
@@ -110,7 +112,7 @@ test.describe('reset password', () => {
     ).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
     expect(body?.token).toBe('abc123');
-    expect(body?.new_password).not.toBe('secret123');
+    expect(body?.new_password).not.toBe('secret123456');
   });
 
   test('validates token, length and confirmation', async ({ page }) => {
@@ -122,7 +124,7 @@ test.describe('reset password', () => {
 
     await expect(page.getByText('Token is required')).toBeVisible();
     await expect(
-      page.getByText('Password must be at least 6 characters long')
+      page.getByText('Password must be at least 12 characters long.')
     ).toBeVisible();
     await expect(page.getByText('Passwords do not match')).toBeVisible();
   });
@@ -135,10 +137,12 @@ test.describe('reset password', () => {
       network.use(gen.handleResetPassword(() => fail(status)));
       await gotoReady(page, '/password/reset?token=abc123');
 
-      await page.getByPlaceholder('Enter your new password').fill('secret123');
+      await page
+        .getByPlaceholder('Enter your new password')
+        .fill('secret123456');
       await page
         .getByPlaceholder('Confirm your new password')
-        .fill('secret123');
+        .fill('secret123456');
       await page.getByRole('button', { name: 'Reset Password' }).click();
 
       await expect(page.getByText(message)).toBeVisible();
