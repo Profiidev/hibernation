@@ -90,3 +90,35 @@ describe('getRedirectTarget', () => {
     ).toBe('/account');
   });
 });
+
+describe('redirect hardening', () => {
+  it.each([
+    String.raw`/\evil.com`,
+    String.raw`/\/evil.com`,
+    '/\t/evil.com',
+    '/\n/evil.com',
+    '/\r\nSet-Cookie:x',
+    '/\u0000/evil.com',
+    '/\u007f',
+    '/login/',
+    '/login/extra',
+    '/./login',
+    '/a/../login'
+  ])('rejects %j', (path) => {
+    expect(isSafeRedirectPath(path)).toBe(false);
+  });
+
+  it('returns the normalized path', () => {
+    expect(
+      getRedirectTarget(new URLSearchParams('redirect=/a/../next?x=1%23y'))
+    ).toBe('/next?x=1#y');
+  });
+
+  it('falls back on backslash and control character tricks', () => {
+    const params = new URLSearchParams();
+    params.set('redirect', String.raw`/\evil.com`);
+    expect(getRedirectTarget(params)).toBe('/');
+    params.set('redirect', '/\t/evil.com');
+    expect(getRedirectTarget(params)).toBe('/');
+  });
+});
