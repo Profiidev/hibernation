@@ -107,3 +107,19 @@ test('an expired session (cookie present, token invalid) returns to /login', asy
 
   await expect(page).toHaveURL(/\/login\?redirect=%2Ftokens$/);
 });
+
+test.describe('login redirect target', () => {
+  for (const redirect of ['/%5Cevil.com', '/%09/evil.com', '//evil.com']) {
+    test(`keeps an authenticated user on site for ${redirect}`, async ({
+      context,
+      page
+    }) => {
+      await setupSession(context);
+      await gotoReady(page, `/login?redirect=${redirect}`);
+
+      const url = new URL(page.url());
+      expect(url.host).toBe('localhost:4173');
+      expect(url.pathname).toBe('/');
+    });
+  }
+});

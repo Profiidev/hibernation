@@ -159,7 +159,7 @@ impl Server {
       .await
       .unwrap();
     let public_key = PublicKey::from_pkcs1_pem(key["key"].as_str().unwrap()).unwrap();
-    let password = public_key.pkcs1v15_encrypt(b"hunter2pass").unwrap();
+    let password = public_key.pkcs1v15_encrypt(b"hunter2password").unwrap();
     let res = server
       .post(
         "/setup",

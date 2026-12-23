@@ -31,7 +31,7 @@ impl User {
 pub async fn create_user(server: &TestServer) -> User {
   let name = unique("user");
   let email = format!("{name}@example.com");
-  let password = server.encrypt_password("userpass123").await;
+  let password = server.encrypt_password("userpassword123").await;
   let resp = server
     .post(
       "/user/management",
@@ -42,7 +42,7 @@ pub async fn create_user(server: &TestServer) -> User {
   let id: Value = resp.json().await.unwrap();
   let id = Uuid::parse_str(id["uuid"].as_str().unwrap()).unwrap();
 
-  let password = server.encrypt_password("userpass123").await;
+  let password = server.encrypt_password("userpassword123").await;
   let resp = server
     .raw(Method::POST, "/auth/password")
     .json(&json!({ "email": email, "password": password }))

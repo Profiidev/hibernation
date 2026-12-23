@@ -81,7 +81,7 @@ async fn detail_unknown_user_is_not_found() {
 #[tokio::test]
 async fn create_validation() {
   let (server, _) = TestServer::start_with_admin().await;
-  let password = server.encrypt_password("memberpass1").await;
+  let password = server.encrypt_password("memberpassword1").await;
 
   let cases = [
     (
@@ -154,7 +154,7 @@ async fn info_returns_own_profile() {
 async fn password_change_flow() {
   let (server, _) = TestServer::start_with_admin().await;
   let old_pw = server.encrypt_password(ADMIN_PASSWORD).await;
-  let new_pw = server.encrypt_password("brandnewpass").await;
+  let new_pw = server.encrypt_password("brandnewpassword").await;
   let resp = server
     .post(
       "/user/account/password",
@@ -169,7 +169,7 @@ async fn password_change_flow() {
     StatusCode::UNAUTHORIZED
   );
   assert_eq!(
-    server.login(ADMIN_EMAIL, "brandnewpass").await.status(),
+    server.login(ADMIN_EMAIL, "brandnewpassword").await.status(),
     StatusCode::OK
   );
 }

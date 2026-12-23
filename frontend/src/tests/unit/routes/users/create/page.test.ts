@@ -47,13 +47,13 @@ afterEach(() => {
 describe('users create page', () => {
   it('encrypts the password and navigates to the new user', async () => {
     createUser.mockResolvedValue({ data: { uuid: 'u1' } });
-    await fill(false, { ...base, Password: 'secret1' });
+    await fill(false, { ...base, Password: 'secret123456' });
     await vi.waitFor(() =>
       expect(createUser).toHaveBeenCalledWith({
         body: {
           email: 'bob@example.com',
           name: 'Bob',
-          password: 'enc(secret1)'
+          password: 'enc(secret123456)'
         }
       })
     );
@@ -64,7 +64,7 @@ describe('users create page', () => {
   it('rejects a short password when mail is inactive', async () => {
     await fill(false, { ...base, Password: 'short' });
     expect(
-      await screen.findByText('Password must be at least 6 characters long.')
+      await screen.findByText('Password must be at least 12 characters long.')
     ).toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
   });
@@ -82,7 +82,7 @@ describe('users create page', () => {
 
   it('refuses to submit without an encryption key', async () => {
     getEncrypt.mockImplementation(() => undefined);
-    await fill(false, { ...base, Password: 'secret1' });
+    await fill(false, { ...base, Password: 'secret123456' });
     expect(
       await screen.findByText('Encryption function not available.')
     ).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('users create page', () => {
 
   it('maps 409 to an email field error', async () => {
     createUser.mockResolvedValue({ response: { status: 409 } });
-    await fill(false, { ...base, Password: 'secret1' });
+    await fill(false, { ...base, Password: 'secret123456' });
     expect(
       await screen.findByText('A user with this email already exists.')
     ).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('users create page', () => {
 
   it('toasts a generic error otherwise', async () => {
     createUser.mockResolvedValue({ response: { status: 500 } });
-    await fill(false, { ...base, Password: 'secret1' });
+    await fill(false, { ...base, Password: 'secret123456' });
     await vi.waitFor(() =>
       expect(toastError).toHaveBeenCalledWith('Error creating user.')
     );

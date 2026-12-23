@@ -28,6 +28,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20260319_194332_nar_info::Migration),
       Box::new(m20260320_164249_cache_access::Migration),
       Box::new(centaurus::db::migrations::m6_user_oidc_subject::Migration),
+      Box::new(centaurus::db::migrations::m7_user_password_changed_at::Migration),
       Box::new(m20260806_134347_nar_info_last_accessed_not_null::Migration),
       Box::new(m20261017_120000_nar_upload::Migration),
       Box::new(m20261017_130000_nar_info_unique_store_path::Migration),

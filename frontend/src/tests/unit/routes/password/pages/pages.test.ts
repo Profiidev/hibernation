@@ -73,7 +73,7 @@ describe('forgot password page', () => {
 describe('reset password page', () => {
   const submit = async (
     token: string | null = 'tok',
-    pw = 'secret1',
+    pw = 'secret123456',
     confirm = pw
   ) => {
     render(Reset, { data: { token } as never });
@@ -99,7 +99,7 @@ describe('reset password page', () => {
     await submit();
     await vi.waitFor(() =>
       expect(api.resetPassword).toHaveBeenCalledWith({
-        body: { new_password: 'enc(secret1)', token: 'tok' }
+        body: { new_password: 'enc(secret123456)', token: 'tok' }
       })
     );
     expect(toastSuccess).toHaveBeenCalledWith(
@@ -109,7 +109,7 @@ describe('reset password page', () => {
   });
 
   it('blocks mismatched passwords', async () => {
-    await submit('tok', 'secret1', 'secret2');
+    await submit('tok', 'secret123456', 'secret2');
     expect(
       await screen.findByText('Passwords do not match')
     ).toBeInTheDocument();

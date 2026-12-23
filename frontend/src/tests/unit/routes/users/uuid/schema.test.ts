@@ -51,22 +51,22 @@ describe('formatData', () => {
 });
 
 describe('resetPassword + changeEmailSchema', () => {
-  it('requires at least six characters for the new password', () => {
-    expect(resetPassword.safeParse({ new_password: 'secret' }).success).toBe(
-      true
-    );
-    expect(resetPassword.safeParse({ new_password: 'short' }).success).toBe(
-      false
-    );
+  it('requires at least twelve characters for the new password', () => {
+    expect(
+      resetPassword.safeParse({ new_password: 'twelve-chars' }).success
+    ).toBe(true);
+    expect(
+      resetPassword.safeParse({ new_password: 'elevenchars' }).success
+    ).toBe(false);
   });
 
   it('applies the same rule to convertUserSchema', () => {
     expect(
-      convertUserSchema.safeParse({ new_password: '123456' }).success
+      convertUserSchema.safeParse({ new_password: '123456789012' }).success
     ).toBe(true);
-    expect(convertUserSchema.safeParse({ new_password: '12345' }).success).toBe(
-      false
-    );
+    expect(
+      convertUserSchema.safeParse({ new_password: '12345678901' }).success
+    ).toBe(false);
   });
 
   it('validates the new email', () => {

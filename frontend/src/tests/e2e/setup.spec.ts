@@ -19,7 +19,7 @@ const acceptDisclaimer = async (page: Page) => {
 const fillAdmin = async (page: Page) => {
   await page.getByPlaceholder('Enter username').fill('admin');
   await page.getByPlaceholder('Enter email').fill('admin@example.com');
-  await page.getByPlaceholder('Enter password').fill('secret123');
+  await page.getByPlaceholder('Enter password').fill('secret123456');
 };
 
 test.beforeEach(async ({ context }) => seedSetupPending(context));
@@ -73,7 +73,7 @@ test.describe('setup wizard', () => {
     ).toBeVisible();
     await expect(page.getByText('Invalid email address.')).toBeVisible();
     await expect(
-      page.getByText('Password must be at least 6 characters long.')
+      page.getByText('Password must be at least 12 characters long.')
     ).toBeVisible();
   });
 
@@ -101,7 +101,7 @@ test.describe('setup wizard', () => {
     await expect(page).toHaveURL(`${URL}/`);
     expect(body?.admin_username).toBe('admin');
     expect(body?.admin_email).toBe('admin@example.com');
-    expect(body?.admin_password).not.toBe('secret123');
+    expect(body?.admin_password).not.toBe('secret123456');
   });
 
   for (const [status, message] of [

@@ -63,7 +63,7 @@ pub const JWT_COOKIE_NAME: &str = "centaurus_jwt";
 
 pub const ADMIN_NAME: &str = "admin";
 pub const ADMIN_EMAIL: &str = "admin@example.com";
-pub const ADMIN_PASSWORD: &str = "hunter2pass";
+pub const ADMIN_PASSWORD: &str = "hunter2password";
 
 /// Same key as `secret.key` / `public.key` in the repo root.
 pub const TEST_SECRET_KEY: &str = "testing:iDTfQV9yVOwU/VFPVW6Zh/l9Ibdh1W6KurGI6KAVF/hKRlL9bp2evH0Bj/+LceiF4gbzl7sSgS8Fcj8fTiIeJA==";

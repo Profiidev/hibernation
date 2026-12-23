@@ -56,7 +56,7 @@ const toUserStep = async () => {
 const fillAdmin = async () => {
   await type('Username', 'admin');
   await type('Email', 'admin@example.com');
-  await type('Password', 'secret1');
+  await type('Password', 'secret123456');
 };
 
 beforeEach(() => {
@@ -119,7 +119,7 @@ describe('setup wizard: admin user', () => {
       expect(completeSetup).toHaveBeenCalledWith({
         body: {
           admin_email: 'admin@example.com',
-          admin_password: 'enc(secret1)',
+          admin_password: 'enc(secret123456)',
           admin_username: 'admin'
         }
       })
@@ -167,7 +167,7 @@ describe('setup wizard: admin user', () => {
       await screen.findByText('Username must be at least 3 characters long.')
     ).toBeInTheDocument();
     expect(
-      await screen.findByText('Password must be at least 6 characters long.')
+      await screen.findByText('Password must be at least 12 characters long.')
     ).toBeInTheDocument();
     expect(completeSetup).not.toHaveBeenCalled();
   });

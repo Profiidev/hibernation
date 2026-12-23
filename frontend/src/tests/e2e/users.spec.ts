@@ -227,7 +227,7 @@ test.describe('user create', () => {
       await page.getByRole('button', { name: 'Create' }).click();
 
       await expect(
-        page.getByText('Password must be at least 6 characters long.')
+        page.getByText('Password must be at least 12 characters long.')
       ).toBeVisible();
       expect(called).toBe(false);
     });
@@ -244,11 +244,11 @@ test.describe('user create', () => {
 
       await page.getByPlaceholder('Enter user name').fill('New Person');
       await page.getByPlaceholder('Enter email').fill('new@example.com');
-      await page.getByPlaceholder('Enter password').fill('secret123');
+      await page.getByPlaceholder('Enter password').fill('secret123456');
       await page.getByRole('button', { name: 'Create' }).click();
 
       await expect(page).toHaveURL(/\/users\/user-new$/);
-      expect(body?.password).not.toBe('secret123');
+      expect(body?.password).not.toBe('secret123456');
     });
   });
 });
@@ -442,14 +442,14 @@ test.describe('user detail', () => {
 
     await page.getByRole('button', { name: 'Reset Password' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByPlaceholder('Enter new password').fill('secret123');
+    await dialog.getByPlaceholder('Enter new password').fill('secret123456');
     await dialog.getByRole('button', { name: 'Reset' }).click();
 
     await expect(
       page.getByText('Password for user Bob User reset successfully')
     ).toBeVisible();
     expect(body?.uuid).toBe('user-1');
-    expect(body?.new_password).not.toBe('secret123');
+    expect(body?.new_password).not.toBe('secret123456');
   });
 
   test('requires a 6+ character reset password', async ({ page }) => {
@@ -461,7 +461,7 @@ test.describe('user detail', () => {
     await dialog.getByRole('button', { name: 'Reset' }).click();
 
     await expect(
-      dialog.getByText('Password must be at least 6 characters long')
+      dialog.getByText('Password must be at least 12 characters long')
     ).toBeVisible();
   });
 
@@ -478,7 +478,7 @@ test.describe('user detail', () => {
 
       await page.getByRole('button', { name: 'Reset Password' }).click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByPlaceholder('Enter new password').fill('secret123');
+      await dialog.getByPlaceholder('Enter new password').fill('secret123456');
       await dialog.getByRole('button', { name: 'Reset' }).click();
 
       await expect(page.getByText(message)).toBeVisible();
@@ -550,7 +550,7 @@ test.describe('user detail', () => {
 
     await page.getByRole('button', { name: 'Convert to Local User' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByPlaceholder('Enter new password').fill('secret123');
+    await dialog.getByPlaceholder('Enter new password').fill('secret123456');
     await dialog.getByRole('button', { name: 'Convert' }).click();
 
     await expect(
@@ -573,7 +573,7 @@ test.describe('user detail', () => {
 
       await page.getByRole('button', { name: 'Convert to Local User' }).click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByPlaceholder('Enter new password').fill('secret123');
+      await dialog.getByPlaceholder('Enter new password').fill('secret123456');
       await dialog.getByRole('button', { name: 'Convert' }).click();
 
       await expect(page.getByText(message)).toBeVisible();

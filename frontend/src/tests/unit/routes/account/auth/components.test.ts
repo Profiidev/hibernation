@@ -82,10 +82,10 @@ describe('account Password', () => {
 
   it('encrypts both passwords and toasts on success', async () => {
     updatePassword.mockResolvedValue({ response: { status: 200 } });
-    await change('old', 'new', 'new');
+    await change('old', 'new-password', 'new-password');
     await vi.waitFor(() =>
       expect(updatePassword).toHaveBeenCalledWith({
-        body: { new_password: 'enc(new)', old_password: 'enc(old)' }
+        body: { new_password: 'enc(new-password)', old_password: 'enc(old)' }
       })
     );
     await vi.waitFor(() =>
@@ -94,7 +94,7 @@ describe('account Password', () => {
   });
 
   it('rejects mismatched confirmation without calling the API', async () => {
-    await change('old', 'new', 'other');
+    await change('old', 'new-password', 'other');
     expect(
       await screen.findByText('Passwords are not equal')
     ).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('account Password', () => {
 
   it('flags a wrong old password (backend 403) on the old password field', async () => {
     updatePassword.mockResolvedValue({ response: { status: 403 } });
-    await change('bad', 'new', 'new');
+    await change('bad', 'new-password', 'new-password');
     expect(
       await screen.findByText('Old password is incorrect')
     ).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('account Password', () => {
 
   it('toasts other API errors', async () => {
     updatePassword.mockResolvedValue({ response: { status: 500 } });
-    await change('old', 'new', 'new');
+    await change('old', 'new-password', 'new-password');
     await vi.waitFor(() =>
       expect(toastError).toHaveBeenCalledWith('Error while updating password')
     );
@@ -119,7 +119,7 @@ describe('account Password', () => {
 
   it('toasts when encryption is unavailable', async () => {
     getEncrypt.mockImplementation(() => undefined);
-    await change('old', 'new', 'new');
+    await change('old', 'new-password', 'new-password');
     await vi.waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
         'Encryption function not available.'
