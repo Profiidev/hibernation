@@ -103,8 +103,11 @@
 
 <div class="flex h-full flex-col p-4">
   <h3 class="ml-7 text-xl font-medium md:m-0">Overview</h3>
-  <ScrollArea class="mt-2 min-h-0 grow">
-    <div class="flex flex-col gap-4">
+  <!-- the content wrapper must be a flex column for the cards to share the height -->
+  <ScrollArea
+    class="mt-2 min-h-0 grow [&>*>[data-scroll-area-content]]:flex [&>*>[data-scroll-area-content]]:flex-col lg:[&>*>[data-scroll-area-content]]:min-h-0"
+  >
+    <div class="flex flex-col gap-4 p-px lg:min-h-0 lg:flex-1">
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card.Root>
           <Card.Header>
@@ -138,99 +141,109 @@
         </Card.Root>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card.Root>
+      <div
+        class="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)_minmax(0,3fr)]"
+      >
+        <Card.Root class="lg:min-h-0">
           <Card.Header>
             <Card.Title>Caches</Card.Title>
           </Card.Header>
-          <Card.Content>
-            {#if caches === undefined}
-              <p class="text-muted-foreground">Loading...</p>
-            {:else if caches === null}
-              <p class="text-destructive">Failed to load caches.</p>
-            {:else if caches.length === 0}
-              <p class="text-muted-foreground">No caches yet.</p>
-              <Button class="mt-2" href="/caches/create">Create cache</Button>
-            {:else}
-              <ul class="flex flex-col gap-3">
-                {#each caches as cache}
-                  {@const size = size_to_gib(cache.size ?? 0)}
-                  {@const quota = size_to_gib(cache.quota)}
-                  <li>
-                    <a
-                      class="flex flex-col gap-1 hover:underline"
-                      href={'/caches/' + cache.uuid}
-                    >
-                      <div class="flex">
-                        <span>{cache.name}</span>
-                        <span class="text-muted-foreground ml-auto text-sm">
-                          {size.toFixed(2)} / {quota.toFixed(2)} GiB
-                        </span>
-                      </div>
-                      {@render usageBar(size, quota)}
-                    </a>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+          <Card.Content class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <ScrollArea class="lg:min-h-0 lg:flex-1">
+              {#if caches === undefined}
+                <p class="text-muted-foreground">Loading...</p>
+              {:else if caches === null}
+                <p class="text-destructive">Failed to load caches.</p>
+              {:else if caches.length === 0}
+                <p class="text-muted-foreground">No caches yet.</p>
+                <Button class="mt-2" href="/caches/create">Create cache</Button>
+              {:else}
+                <ul class="flex flex-col gap-3">
+                  {#each caches as cache}
+                    {@const size = size_to_gib(cache.size ?? 0)}
+                    {@const quota = size_to_gib(cache.quota)}
+                    <li>
+                      <a
+                        class="flex flex-col gap-1 hover:underline"
+                        href={'/caches/' + cache.uuid}
+                      >
+                        <div class="flex">
+                          <span>{cache.name}</span>
+                          <span class="text-muted-foreground ml-auto text-sm">
+                            {size.toFixed(2)} / {quota.toFixed(2)} GiB
+                          </span>
+                        </div>
+                        {@render usageBar(size, quota)}
+                      </a>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </ScrollArea>
           </Card.Content>
         </Card.Root>
 
-        <Card.Root>
+        <Card.Root class="lg:min-h-0">
           <Card.Header>
             <Card.Title>Active tokens</Card.Title>
             <Card.Description>Expiring first</Card.Description>
           </Card.Header>
-          <Card.Content>
-            {#if tokens === undefined}
-              <p class="text-muted-foreground">Loading...</p>
-            {:else if tokens === null}
-              <p class="text-destructive">Failed to load tokens.</p>
-            {:else if !activeTokens?.length}
-              <p class="text-muted-foreground">No active tokens.</p>
-            {:else}
-              <ul class="flex flex-col gap-2">
-                {#each activeTokens as token}
-                  <li class="flex items-center gap-2">
-                    <a class="hover:underline" href={'/tokens/' + token.uuid}>
-                      {token.name}
-                    </a>
-                    <div
-                      class="text-muted-foreground ml-auto text-right text-sm"
-                    >
-                      <p>Expires {formatDate(token.exp)}</p>
-                      <p>Last used {formatDate(token.last_used)}</p>
-                    </div>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+          <Card.Content class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <ScrollArea class="lg:min-h-0 lg:flex-1">
+              {#if tokens === undefined}
+                <p class="text-muted-foreground">Loading...</p>
+              {:else if tokens === null}
+                <p class="text-destructive">Failed to load tokens.</p>
+              {:else if !activeTokens?.length}
+                <p class="text-muted-foreground">No active tokens.</p>
+              {:else}
+                <ul class="flex flex-col gap-2">
+                  {#each activeTokens as token}
+                    <li class="flex items-center gap-2">
+                      <a class="hover:underline" href={'/tokens/' + token.uuid}>
+                        {token.name}
+                      </a>
+                      <div
+                        class="text-muted-foreground ml-auto text-right text-sm"
+                      >
+                        <p>Expires {formatDate(token.exp)}</p>
+                        <p>Last used {formatDate(token.last_used)}</p>
+                      </div>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </ScrollArea>
           </Card.Content>
         </Card.Root>
 
-        <Card.Root>
+        <Card.Root class="lg:min-h-0">
           <Card.Header>
             <Card.Title>Recent pushes</Card.Title>
           </Card.Header>
-          <Card.Content>
-            {@render pathList(
-              overview?.recent_pushes,
-              'Nothing pushed yet.',
-              (path) => formatDate(path.created_at)
-            )}
+          <Card.Content class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <ScrollArea class="lg:min-h-0 lg:flex-1">
+              {@render pathList(
+                overview?.recent_pushes,
+                'Nothing pushed yet.',
+                (path) => formatDate(path.created_at)
+              )}
+            </ScrollArea>
           </Card.Content>
         </Card.Root>
 
-        <Card.Root>
+        <Card.Root class="lg:min-h-0">
           <Card.Header>
             <Card.Title>Most pulled</Card.Title>
           </Card.Header>
-          <Card.Content>
-            {@render pathList(
-              overview?.most_accessed,
-              'Nothing pulled yet.',
-              (path) => `${path.accessed}×`
-            )}
+          <Card.Content class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+            <ScrollArea class="lg:min-h-0 lg:flex-1">
+              {@render pathList(
+                overview?.most_accessed,
+                'Nothing pulled yet.',
+                (path) => `${path.accessed}×`
+              )}
+            </ScrollArea>
           </Card.Content>
         </Card.Root>
       </div>
