@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import Page from '#routes/+page.svelte';
 
@@ -70,10 +70,19 @@ describe('overview page', () => {
     expect(screen.getByText('hello-2.12')).toBeInTheDocument();
     expect(screen.getByText('ripgrep-14.1')).toBeInTheDocument();
     expect(screen.getByText('3×')).toBeInTheDocument();
+    expect(
+      screen.getByText(/0\.00 \/ 1\.00 GiB \(0\.0%\)/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/quota\s+\(0\.0%\)/)).toBeInTheDocument();
+    // Count badges: one cache, one active token
+    expect(screen.getAllByText('1')).toHaveLength(2);
+    expect(screen.getByText(/Expires in \d+ years · never used/)).toHaveClass(
+      'text-muted-foreground'
+    );
   });
 
   it('shows empty states', async () => {
-    render(Page, {
+    const { container } = render(Page, {
       data: data([], [], { most_accessed: [], recent_pushes: [] })
     });
 
@@ -81,6 +90,37 @@ describe('overview page', () => {
     expect(screen.getByText('No active tokens.')).toBeInTheDocument();
     expect(screen.getByText('Nothing pushed yet.')).toBeInTheDocument();
     expect(screen.getByText('Nothing pulled yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create token' })).toHaveAttribute(
+      'href',
+      '/tokens/create'
+    );
+    await vi.waitFor(() =>
+      expect(container.querySelector('pre.shiki')?.textContent).toBe(
+        'hibernation push <cache> /nix/store/...'
+      )
+    );
+  });
+
+  it('marks tokens that expire within a week', async () => {
+    const exp = new Date(Date.now() + 2 * 24 * 3600e3);
+    render(Page, {
+      data: data(
+        [],
+        [
+          {
+            exp,
+            last_used: new Date(),
+            name: 'soon',
+            uuid: 't1'
+          }
+        ],
+        { most_accessed: [], recent_pushes: [] }
+      )
+    });
+
+    expect(await screen.findByText(/Expires in 2 days/)).toHaveClass(
+      'text-yellow-500'
+    );
   });
 
   it('shows errors when the loads failed', async () => {
