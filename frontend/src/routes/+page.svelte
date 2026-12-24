@@ -3,7 +3,10 @@
   import { Button } from '@profidev/pleiades/components/ui/button';
   import { Progress } from '@profidev/pleiades/components/ui/progress';
   import { ScrollArea } from '@profidev/pleiades/components/ui/scroll-area';
-  import { size_to_gib } from '#lib/backend/util.svelte.js';
+  import { Badge } from '@profidev/pleiades/components/ui/badge';
+  import * as Code from '#lib/components/code/index.ts';
+  import { relativeTime, size_to_gib } from '#lib/backend/util.svelte.js';
+  import type { Snippet } from 'svelte';
   import type {
     CacheInfo,
     CacheOverview,
@@ -40,12 +43,12 @@
       .sort((a, b) => new Date(a.exp).getTime() - new Date(b.exp).getTime())
   );
 
-  const formatDate = (value: Date | null | undefined) =>
-    value
-      ? new Date(value).toLocaleString(
-          navigator.languages || [navigator.language]
-        )
-      : 'Never';
+  // No explicit locale: navigator is not available during SSR
+  const formatDate = (value: Date) => new Date(value).toLocaleString();
+  const percent = (size: number, quota: number) =>
+    `${((size / quota) * 100).toFixed(1)}%`;
+  const expiresSoon = (exp: Date) =>
+    new Date(exp).getTime() - Date.now() < 7 * 24 * 3600e3;
 
   // `/nix/store/<hash>-<name>` => `<name>`, the hash is noise in a short list
   const pathName = (storePath: string) =>
@@ -69,7 +72,8 @@
 {#snippet pathList(
   paths: OverviewPath[] | undefined,
   empty: string,
-  detail: (path: OverviewPath) => string
+  detail: (path: OverviewPath) => string,
+  hint?: Snippet
 )}
   {#if overview === undefined}
     <p class="text-muted-foreground">Loading...</p>
@@ -77,6 +81,7 @@
     <p class="text-destructive">Failed to load paths.</p>
   {:else if !paths?.length}
     <p class="text-muted-foreground">{empty}</p>
+    {@render hint?.()}
   {:else}
     <ul class="flex flex-col gap-2">
       {#each paths as path}
@@ -92,13 +97,27 @@
               {path.cache_name}
             </a>
           </div>
-          <p class="text-muted-foreground ml-auto shrink-0 text-sm">
+          <p
+            class="text-muted-foreground ml-auto shrink-0 text-sm"
+            title={formatDate(path.created_at)}
+          >
             {detail(path)}
           </p>
         </li>
       {/each}
     </ul>
   {/if}
+{/snippet}
+
+{#snippet pushHint()}
+  <Code.Root
+    code={`hibernation push ${caches?.[0]?.name ?? '<cache>'} /nix/store/...`}
+    lang="bash"
+    class="mt-2 h-auto"
+    hideLines
+  >
+    <Code.CopyButton />
+  </Code.Root>
 {/snippet}
 
 <div class="flex h-full flex-col p-4">
@@ -108,38 +127,21 @@
     class="mt-2 min-h-0 grow [&>*>[data-scroll-area-content]]:flex [&>*>[data-scroll-area-content]]:flex-col lg:[&>*>[data-scroll-area-content]]:min-h-0"
   >
     <div class="flex flex-col gap-4 p-px lg:min-h-0 lg:flex-1">
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card.Root>
-          <Card.Header>
-            <Card.Description>Caches</Card.Description>
-            <Card.Title class="text-2xl">{caches?.length ?? '-'}</Card.Title>
-          </Card.Header>
-        </Card.Root>
-        <Card.Root>
-          <Card.Header>
-            <Card.Description>Storage</Card.Description>
-            <Card.Title class="text-2xl">
-              {caches ? `${size_gib.toFixed(2)} GiB` : '-'}
-            </Card.Title>
-          </Card.Header>
-          {#if caches?.length}
-            <Card.Content class="flex flex-col gap-1">
-              <p class="text-muted-foreground text-sm">
-                of {quota_gib.toFixed(2)} GiB quota
-              </p>
-              {@render usageBar(size_gib, quota_gib)}
-            </Card.Content>
-          {/if}
-        </Card.Root>
-        <Card.Root>
-          <Card.Header>
-            <Card.Description>Active tokens</Card.Description>
-            <Card.Title class="text-2xl">
-              {activeTokens?.length ?? '-'}
-            </Card.Title>
-          </Card.Header>
-        </Card.Root>
-      </div>
+      <Card.Root>
+        <Card.Header>
+          <Card.Description>Storage</Card.Description>
+          <Card.Title class="text-2xl">
+            {caches ? `${size_gib.toFixed(2)} GiB` : '-'}
+          </Card.Title>
+          <Card.Action class="text-muted-foreground text-sm">
+            of {caches ? `${quota_gib.toFixed(2)} GiB` : '-'} quota
+            {#if quota_gib}({percent(size_gib, quota_gib)}){/if}
+          </Card.Action>
+        </Card.Header>
+        <Card.Content>
+          {@render usageBar(size_gib, quota_gib || 1)}
+        </Card.Content>
+      </Card.Root>
 
       <div
         class="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)_minmax(0,3fr)]"
@@ -147,6 +149,9 @@
         <Card.Root class="lg:min-h-0">
           <Card.Header>
             <Card.Title>Caches</Card.Title>
+            <Card.Action>
+              <Badge variant="secondary">{caches?.length ?? '-'}</Badge>
+            </Card.Action>
           </Card.Header>
           <Card.Content class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <ScrollArea class="lg:min-h-0 lg:flex-1">
@@ -162,6 +167,7 @@
                   {#each caches as cache}
                     {@const size = size_to_gib(cache.size ?? 0)}
                     {@const quota = size_to_gib(cache.quota)}
+                    {@const usage = percent(size, quota)}
                     <li>
                       <a
                         class="flex flex-col gap-1 hover:underline"
@@ -170,7 +176,7 @@
                         <div class="flex">
                           <span>{cache.name}</span>
                           <span class="text-muted-foreground ml-auto text-sm">
-                            {size.toFixed(2)} / {quota.toFixed(2)} GiB
+                            {size.toFixed(2)} / {quota.toFixed(2)} GiB ({usage})
                           </span>
                         </div>
                         {@render usageBar(size, quota)}
@@ -187,6 +193,9 @@
           <Card.Header>
             <Card.Title>Active tokens</Card.Title>
             <Card.Description>Expiring first</Card.Description>
+            <Card.Action>
+              <Badge variant="secondary">{activeTokens?.length ?? '-'}</Badge>
+            </Card.Action>
           </Card.Header>
           <Card.Content class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <ScrollArea class="lg:min-h-0 lg:flex-1">
@@ -196,6 +205,7 @@
                 <p class="text-destructive">Failed to load tokens.</p>
               {:else if !activeTokens?.length}
                 <p class="text-muted-foreground">No active tokens.</p>
+                <Button class="mt-2" href="/tokens/create">Create token</Button>
               {:else}
                 <ul class="flex flex-col gap-2">
                   {#each activeTokens as token}
@@ -203,12 +213,19 @@
                       <a class="hover:underline" href={'/tokens/' + token.uuid}>
                         {token.name}
                       </a>
-                      <div
-                        class="text-muted-foreground ml-auto text-right text-sm"
+                      <p
+                        class={[
+                          'ml-auto text-right text-sm',
+                          expiresSoon(token.exp)
+                            ? 'text-yellow-500'
+                            : 'text-muted-foreground'
+                        ]}
+                        title={`Expires ${formatDate(token.exp)}`}
                       >
-                        <p>Expires {formatDate(token.exp)}</p>
-                        <p>Last used {formatDate(token.last_used)}</p>
-                      </div>
+                        Expires {relativeTime(token.exp)} · {token.last_used
+                          ? `used ${relativeTime(token.last_used)}`
+                          : 'never used'}
+                      </p>
                     </li>
                   {/each}
                 </ul>
@@ -226,7 +243,8 @@
               {@render pathList(
                 overview?.recent_pushes,
                 'Nothing pushed yet.',
-                (path) => formatDate(path.created_at)
+                (path) => relativeTime(path.created_at),
+                pushHint
               )}
             </ScrollArea>
           </Card.Content>
