@@ -34,7 +34,7 @@
         pkgs:
         pkgs.rustPlatform.buildRustPackage {
           pname = "hibernation";
-          version = "0.4.9";
+          version = "0.4.10";
 
           src = nix-filter {
             root = ./.;
@@ -64,7 +64,7 @@
           # reqwest refuses to build a client without CA certificates, the sandbox has none
           nativeCheckInputs = [ pkgs.cacert ];
 
-          cargoHash = "sha256-ej5u5uhTaApoi6wltOWml9P+ba1IC9pmofkuY3HnqjU=";
+          cargoHash = "sha256-aUGCsACKi9z7/E/UFcAVEYBHQ2oexaIxZrz4yoSvRF0=";
         };
     in
     (flake-utils.lib.eachDefaultSystem (
