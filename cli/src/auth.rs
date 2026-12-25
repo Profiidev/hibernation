@@ -1,102 +1,86 @@
-use std::io::Write;
+//! Browser login: the frontend at `/auth/cli` sends a one-time code to a server on localhost,
+//! which exchanges it for a token. The code can also be pasted.
 use std::path::PathBuf;
 use std::time::Duration;
 
 use centaurus::error::Result;
-use centaurus::eyre::ContextCompat;
-use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
+use centaurus::{bail, eyre::ContextCompat};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
+use tokio::spawn;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
-use tokio::{select, spawn};
-use tracing::{info, warn};
+use tracing::debug;
 use url::Url;
 
 use crate::api::ApiClient;
 use crate::config::Config;
+use crate::prompt::{self, Field};
+use crate::ui::Ui;
 
 /// Port the frontend sends the CLI login code to (`http://localhost:16401?code=...`)
 const CODE_SERVER_PORT: u16 = 16401;
 
-pub async fn get_tty_url() -> Url {
-  loop {
-    info!("Please enter the URL of the hibernation server.");
-    print!("URL: ");
-    std::io::stdout().flush().unwrap();
-    let mut lines = BufReader::new(io::stdin()).lines();
-    let Some(url_input) = lines.next_line().await.ok().flatten() else {
-      warn!("Failed to read URL from input");
-      continue;
-    };
-    let url_input = url_input.trim();
-    let Ok(url) = Url::parse(url_input) else {
-      warn!("Invalid URL format");
-      continue;
-    };
-
-    break url;
-  }
+pub fn ask_url() -> Result<Url> {
+  let url: String = cliclack::input("URL of the Hibernation server")
+    .placeholder("e.g. https://hibernation.example.com")
+    .validate(|s: &String| Url::parse(s).map(|_| ()).map_err(|_| "Enter a valid URL"))
+    .interact()?;
+  Ok(Url::parse(&url)?)
 }
 
-pub async fn get_tty_token(config: &mut Config, config_path: Option<PathBuf>) -> String {
-  info!(
-    "Opening browser for authentication: {}auth/cli",
-    config.app_url
-  );
-  if opener::open(format!("{}auth/cli", config.app_url)).is_err() {
-    warn!("Failed to open browser for authentication.");
+/// Logs in through the browser, saves the token to the config and returns it.
+pub async fn browser_login(
+  ui: Ui,
+  config: &mut Config,
+  config_path: Option<PathBuf>,
+) -> Result<String> {
+  let url = config.app_url.clone();
+  let login = url.join("auth/cli")?;
+  ui.info(format!("Opening the browser to log in: {login}"));
+  if opener::open(login.as_str()).is_err() {
+    ui.warn("Failed to open the browser, open the URL yourself.");
   }
 
-  info!("Waiting for authentication...");
-
-  let listener = TcpListener::bind(("0.0.0.0", CODE_SERVER_PORT)).await;
-  let mut server = match listener.map(|l| CodeServer::new(l, config.app_url.clone())) {
-    Ok(server) => {
-      info!("If the authentication fails, please enter the code manually.");
-      server
-    }
+  let mut server = match TcpListener::bind(("0.0.0.0", CODE_SERVER_PORT)).await {
+    Ok(listener) => CodeServer::new(listener, url.clone()),
     Err(e) => {
-      warn!(
-        "Failed to start authentication server. Please enter the code manually. Error: {}",
-        e
-      );
+      ui.warn(format!(
+        "Failed to wait for the browser ({e}), paste the code shown there."
+      ));
       CodeServer::dummy()
     }
   };
-
-  let token = loop {
-    print!("Code: ");
-    std::io::stdout().flush().unwrap();
-    let mut lines = BufReader::new(io::stdin()).lines();
-
-    select! {
-      Some(token) = server.wait_for_code() => {
-        info!("\nGot token from authentication server.");
-        break token;
-      }
-      Ok(Some(code)) = lines.next_line() => {
-        let code = code.trim().to_string();
-        if let Ok(token) = ApiClient::request_token(config.app_url.clone(), &code).await {
-          break token;
-        } else {
-          warn!("Invalid code. Please try again.");
-        }
-      }
-      else => {
-        warn!("Failed to read code from input");
-      }
+  let field = Field::new(
+    "Waiting for the browser, or paste the code shown there",
+    "code",
+  );
+  let token = prompt::input(
+    field,
+    server.wait_for_code(),
+    "Logged in through the browser",
+    async |code| {
+      ApiClient::request_token(url.clone(), &code)
+        .await
+        .map_err(|_| "Invalid code")
+    },
+  )
+  .await;
+  server.cleanup();
+  let token = match token {
+    Ok(token) => token,
+    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {
+      bail!("Login cancelled");
     }
+    Err(e) => return Err(e.into()),
   };
 
-  server.cleanup();
   config.token = Some(token.clone());
   if config.save(config_path).await.is_err() {
-    warn!("Failed to save config");
+    ui.warn("Failed to save the config");
   }
-  info!("Authenticated successfully.");
-
-  token
+  Ok(token)
 }
 
 pub struct CodeServer {
@@ -114,12 +98,12 @@ impl CodeServer {
           code_server(listener, app_url)
             .await
             .map_err(|err| {
-              warn!("Error in code server: {:?}", err);
+              debug!("Error in code server: {:?}", err);
               err
             })
             .ok(),
         )
-        .unwrap_or_else(|_| warn!("Failed to send code result"));
+        .unwrap_or_else(|_| debug!("Failed to send code result"));
     });
 
     Self { receiver, task }

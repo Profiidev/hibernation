@@ -101,7 +101,8 @@ Or in you nix config:
 
 3. Create a Cache in your Hibernation instance using the public key.
 
-4. Use the following command from the cli to push paths (all missing configuration will be prompted for):
+4. Use the following command from the cli to push paths (in a terminal everything missing is asked
+   for, the cache and paths included; the login code can be pasted while the CLI waits for the browser):
    ```bash
    hibernation push <cache-name> /nix/store/your-store-path
    ```

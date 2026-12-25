@@ -1,7 +1,5 @@
 use std::{
   collections::HashSet,
-  fmt::Write,
-  io::IsTerminal,
   sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -12,10 +10,11 @@ use std::{
 use async_compression::{Level, tokio::bufread::ZstdEncoder};
 use bytes::{Bytes, BytesMut};
 use centaurus::{bail, error::Result, eyre::Context};
+use cliclack::{MultiProgress, ProgressBar};
 use harmonia_protocol::NarHash;
 use harmonia_store_core::store_path::{StoreDir, StorePath};
 use harmonia_store_remote::{DaemonClient, DaemonStore};
-use indicatif::{BinaryBytes, ProgressState, ProgressStyle};
+use indicatif::BinaryBytes;
 use sha2::{Digest, Sha256};
 use shared::{
   api::push::{CHUNK_SIZE, UploadFinishRequest, UploadPathRequest},
@@ -28,11 +27,12 @@ use tokio::{
   time::{interval, sleep},
 };
 use tokio_util::io::InspectReader;
-use tracing::{Span, error, info, info_span, instrument, warn};
-use tracing_indicatif::span_ext::IndicatifSpanExt;
 use uuid::Uuid;
 
-use crate::api::{ApiClient, PushInfoResult};
+use crate::{
+  api::{ApiClient, PushInfoResult},
+  ui::Ui,
+};
 
 const CHUNK_RETRIES: u32 = 3;
 const PROGRESS_TICK: Duration = Duration::from_millis(100);
@@ -40,15 +40,37 @@ const PROGRESS_LOG_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Overall push progress, rendered by the header bar on a tty and logged otherwise
 struct Progress {
-  header: Span,
+  /// The bars on a terminal
+  multi: Option<MultiProgress>,
+  header: Option<ProgressBar>,
   uploaded: AtomicU64,
   done: AtomicUsize,
 }
 
 impl Progress {
   fn inc(&self, bytes: u64) {
-    self.header.pb_inc(bytes);
+    if let Some(header) = &self.header {
+      header.inc(bytes);
+    }
     self.uploaded.fetch_add(bytes, Ordering::Relaxed);
+  }
+
+  /// A line above the bars, or on stderr without a terminal
+  fn log(&self, message: impl std::fmt::Display) {
+    match &self.multi {
+      Some(multi) => multi.println(message),
+      None => eprintln!("{message}"),
+    }
+  }
+
+  /// The bar of one upload worker, it shows the path the worker uploads
+  fn worker_bar(&self) -> Option<ProgressBar> {
+    let bar = self.multi.as_ref()?.add(
+      cliclack::progress_bar(1)
+        .with_template("{msg} [{bar:20.cyan/blue}] {binary_bytes}/{binary_total_bytes}"),
+    );
+    bar.start("Waiting");
+    Some(bar)
   }
 }
 
@@ -81,7 +103,8 @@ pub async fn push_paths(
     force,
     fail_on_denied,
   } = opts;
-  info!("Collecting paths for push");
+  let ui = Ui::detect();
+  let step = ui.step("Collecting paths for push");
   let store_dir = StoreDir::default();
   let mut conn = DaemonClient::builder()
     .connect_daemon()
@@ -94,7 +117,7 @@ pub async fn push_paths(
     .filter(|s| !s.is_empty())
     .flat_map(|s| {
       store_dir.parse(s).ok().or_else(|| {
-        error!("Invalid store path: {}, skipping.", s);
+        Ui::detect().warn(format!("Invalid store path: {s}, skipping."));
         None
       })
     })
@@ -121,17 +144,24 @@ pub async fn push_paths(
     .map(|info| info.store_path.to_string())
     .collect();
 
-  info!("Collected {} paths for push", path_infos.len());
-  info!("Checking which paths are missing on the server");
-  let res = api
-    .push_info(cache, paths, force)
-    .await
-    .context("Failed to query missing paths")?;
+  step.done(format!("Collected {} paths for push", path_infos.len()));
+  let res = ui
+    .task(
+      "Checking which paths are missing on the server",
+      "Checked which paths are missing on the server",
+      async {
+        api
+          .push_info(cache, paths, force)
+          .await
+          .context("Failed to query missing paths")
+      },
+    )
+    .await?;
 
   let res = match res {
     PushInfoResult::Success(res) => res,
     PushInfoResult::AllPathsExist => {
-      warn!("All paths already exist on the server, nothing to push.");
+      ui.warn("All paths already exist on the server, nothing to push.");
       return Ok(());
     }
     PushInfoResult::CacheNotFound => {
@@ -143,7 +173,7 @@ pub async fn push_paths(
   };
 
   for path in &res.denied {
-    warn!("Token is not allowed to push {path}, skipping.");
+    ui.warn(format!("Token is not allowed to push {path}, skipping."));
   }
   if fail_on_denied && !res.denied.is_empty() {
     bail!(
@@ -158,36 +188,32 @@ pub async fn push_paths(
     .collect::<Vec<_>>();
 
   let to_push = path_infos.len();
-  info!("Pushing {} paths to the server", to_push);
   let total_size = path_infos.iter().map(|info| info.nar_size).sum();
   let jobs = Arc::new(tokio::sync::Mutex::new(path_infos));
   let error = Arc::new(AtomicBool::new(false));
   let mut handles = Vec::new();
 
-  let tty = std::io::stdin().is_terminal();
-  let span = info_span!("header");
-  if tty {
-    span.pb_set_length(total_size);
-    span.pb_set_message(&format!("0/{to_push} paths"));
-    span.pb_set_style(
-      &ProgressStyle::with_template(
-        "{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {binary_bytes}/{binary_total_bytes} {msg} ({eta})",
-      )
-      .unwrap()
-      .with_key("eta", |state: &ProgressState, w: &mut dyn Write| {
-        write!(w, "{:.1}s", state.eta().as_secs_f64()).unwrap()
-      })
-      .progress_chars("#>-"),
-    );
+  let multi = ui
+    .tty
+    .then(|| cliclack::multi_progress(format!("Pushing {to_push} paths to the server")));
+  if !ui.tty {
+    eprintln!("Pushing {to_push} paths to the server");
   }
-  let enter = span.enter();
+  let header = multi.as_ref().map(|multi| {
+    let bar = multi.add(cliclack::progress_bar(total_size).with_template(
+      "[{elapsed_precise}] [{bar:30.cyan/blue}] {binary_bytes}/{binary_total_bytes} {msg} ({eta})",
+    ));
+    bar.start(format!("0/{to_push} paths"));
+    bar
+  });
   let progress = Arc::new(Progress {
-    header: span.clone(),
+    multi,
+    header,
     uploaded: AtomicU64::new(0),
     done: AtomicUsize::new(0),
   });
 
-  let logger = (!tty).then(|| {
+  let logger = (!ui.tty).then(|| {
     let progress = progress.clone();
     tokio::spawn(async move {
       let mut tick = interval(PROGRESS_LOG_INTERVAL);
@@ -195,7 +221,7 @@ pub async fn push_paths(
         tick.tick().await;
         let uploaded = progress.uploaded.load(Ordering::Relaxed);
         let percent = uploaded as f64 * 100.0 / total_size.max(1) as f64;
-        info!(
+        eprintln!(
           "Progress: {}/{} ({percent:.1}%), {}/{to_push} paths",
           BinaryBytes(uploaded),
           BinaryBytes(total_size),
@@ -236,13 +262,20 @@ pub async fn push_paths(
     logger.abort();
   }
 
-  std::mem::drop(enter);
-  std::mem::drop(span);
-
-  if error.load(Ordering::SeqCst) {
+  let failed = error.load(Ordering::SeqCst);
+  if let (Some(multi), Some(header)) = (&progress.multi, &progress.header) {
+    if failed {
+      header.error("Some paths failed");
+      multi.error("Failed to upload some paths");
+    } else {
+      header.stop(format!("{to_push}/{to_push} paths"));
+      multi.stop();
+    }
+  }
+  if failed {
     bail!("Failed to upload some paths.");
   }
-  info!("Successfully uploaded all paths.");
+  ui.info("Successfully uploaded all paths.");
   Ok(())
 }
 
@@ -262,7 +295,7 @@ async fn collect_paths(
       continue;
     }
     let Some(info) = query(&path).await? else {
-      error!("Path {} not found in local store, skipping.", path);
+      Ui::detect().warn(format!("Path {path} not found in local store, skipping."));
       continue;
     };
     if !no_deps {
@@ -288,19 +321,28 @@ async fn upload_worker(
   let mut conn = match DaemonClient::builder().connect_daemon().await {
     Ok(conn) => conn,
     Err(e) => {
-      error!("Failed to connect to the nix daemon: {e:?}");
+      progress.log(format!("Failed to connect to the nix daemon: {e:?}"));
       error.store(true, Ordering::SeqCst);
       return;
     }
   };
 
+  let bar = progress.worker_bar();
   loop {
     let mut lock = jobs.lock().await;
     let Some(info) = lock.pop() else {
+      if let Some(bar) = &bar {
+        bar.stop("Done");
+      }
       return;
     };
     drop(lock);
 
+    if let Some(bar) = &bar {
+      bar.set_length(info.nar_size);
+      bar.set_position(0);
+      bar.set_message(format!("Uploading {}", info.store_path));
+    }
     let mut reported = 0;
     match upload_path(
       &mut conn,
@@ -310,29 +352,35 @@ async fn upload_worker(
       force,
       &signing_key,
       &progress,
+      bar.as_ref(),
       &mut reported,
     )
     .await
     {
-      Ok(true) => info!("Successfully uploaded {}", info.store_path),
+      Ok(true) => progress.log(format!("Uploaded {}", info.store_path)),
       // Another push (e.g. a parallel CI job) stored the path first
-      Ok(false) => info!("{} is already in the cache, skipping", info.store_path),
+      Ok(false) => progress.log(format!(
+        "{} is already in the cache, skipping",
+        info.store_path
+      )),
       Err(result) => {
-        error!("Failed to upload {}: {:?}", info.store_path, result);
+        progress.log(format!(
+          "Failed to upload {}: {:?}",
+          info.store_path, result
+        ));
         error.store(true, Ordering::SeqCst);
       }
     }
     // Account for the rest of the path, e.g. when it already existed or failed
     progress.inc(info.nar_size.saturating_sub(reported));
     let done = progress.done.fetch_add(1, Ordering::SeqCst) + 1;
-    progress
-      .header
-      .pb_set_message(&format!("{done}/{to_push} paths"));
+    if let Some(header) = &progress.header {
+      header.set_message(format!("{done}/{to_push} paths"));
+    }
   }
 }
 
 /// Returns `false` if the path is already in the cache
-#[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
 async fn upload_path(
   daemon: &mut DaemonClient<OwnedReadHalf, OwnedWriteHalf>,
@@ -342,21 +390,9 @@ async fn upload_path(
   force: bool,
   signing_key: &KeyPair,
   progress: &Progress,
+  bar: Option<&ProgressBar>,
   reported: &mut u64,
 ) -> Result<bool> {
-  let span = Span::current();
-  if std::io::stdin().is_terminal() {
-    span.pb_set_length(info.nar_size);
-    span.pb_set_message(&info.store_path.to_string());
-    span.pb_set_style(
-      &ProgressStyle::with_template(
-        "↳ Uploading {msg} [{bar:20.cyan/blue}] {binary_bytes}/{binary_total_bytes}",
-      )
-      .unwrap()
-      .progress_chars("#>-"),
-    );
-  }
-
   let nar_hash = to_nix_base32(info.nar_hash.as_ref());
   let signature = signing_key.sign(&info.store_path, &nar_hash, info.nar_size, &info.references);
 
@@ -407,13 +443,16 @@ async fn upload_path(
       let chunk_read = read.load(Ordering::Relaxed).min(info.nar_size) - start;
       let mut advance = |to: u64| {
         let delta = to.saturating_sub(*reported);
-        span.pb_inc(delta);
+        if let Some(bar) = bar {
+          bar.inc(delta);
+        }
         progress.inc(delta);
         *reported += delta;
       };
 
       let sent = Arc::new(AtomicU64::new(0));
-      let upload = upload_chunk(api, upload_id, part, chunk.freeze(), &sent);
+      let log = |m: String| progress.log(m);
+      let upload = upload_chunk(api, upload_id, part, chunk.freeze(), &sent, &log);
       tokio::pin!(upload);
       let mut tick = interval(PROGRESS_TICK);
       loop {
@@ -458,6 +497,7 @@ async fn upload_chunk(
   part: u32,
   chunk: Bytes,
   sent: &Arc<AtomicU64>,
+  log: &(dyn Fn(String) + Sync),
 ) -> Result<()> {
   let mut attempt = 0;
   loop {
@@ -469,7 +509,9 @@ async fn upload_chunk(
       Ok(()) => return Ok(()),
       Err(e) if attempt < CHUNK_RETRIES => {
         let delay = Duration::from_secs(1 << attempt);
-        warn!("Failed to upload chunk {part}, retrying in {delay:?}: {e:#}");
+        log(format!(
+          "Failed to upload chunk {part}, retrying in {delay:?}: {e:#}"
+        ));
         sleep(delay).await;
         attempt += 1;
       }
@@ -642,6 +684,7 @@ mod test {
       0,
       Bytes::from_static(b"abc"),
       &sent,
+      &|_| {},
     )
     .await
     .unwrap();
@@ -663,6 +706,7 @@ mod test {
       0,
       Bytes::from_static(b"abc"),
       &sent,
+      &|_| {},
     )
     .await;
     assert!(res.is_err());
