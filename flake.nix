@@ -64,7 +64,7 @@
           # reqwest refuses to build a client without CA certificates, the sandbox has none
           nativeCheckInputs = [ pkgs.cacert ];
 
-          cargoHash = "sha256-gXNe8F+8szlV0UWf3IuM78rhbB1WGg9nFs/ZLG3B5w0=";
+          cargoHash = "sha256-ej5u5uhTaApoi6wltOWml9P+ba1IC9pmofkuY3HnqjU=";
         };
     in
     (flake-utils.lib.eachDefaultSystem (

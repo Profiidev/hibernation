@@ -19,11 +19,10 @@ use shared::api::push::{
   UploadPathRequest, UploadPathResponse,
 };
 use tokio_util::io::{InspectReader, ReaderStream};
-use tracing::warn;
 use url::Url;
 use uuid::Uuid;
 
-use crate::config::Config;
+use crate::{config::Config, ui::Ui};
 
 #[derive(Clone)]
 pub struct ApiClient {
@@ -57,7 +56,7 @@ impl ApiClient {
     config: Option<Config>,
     url: Option<Url>,
     config_path: Option<PathBuf>,
-    tty: bool,
+    ui: Ui,
   ) -> Result<Self> {
     if let Some(config) = &config
       && let Some(token) = &config.token
@@ -66,12 +65,12 @@ impl ApiClient {
 
       match client.test_token().await {
         Ok(true) => return Ok(client),
-        Ok(false) => warn!("Token is invalid."),
-        Err(e) => warn!("Failed to validate token: {e:#}"),
+        Ok(false) => ui.warn("The token is invalid."),
+        Err(e) => ui.warn(format!("Failed to validate the token: {e:#}")),
       }
     }
 
-    if !tty {
+    if !ui.tty {
       if config.as_ref().is_some_and(|c| c.token.is_some()) {
         bail!("Token validation failed. Re-run \"hibernation auth\" if the token is invalid");
       } else if url.is_some() || config.is_some() {
@@ -86,11 +85,10 @@ impl ApiClient {
     } else if let Some(url) = url {
       Config::new(url, None)
     } else {
-      let url = crate::auth::get_tty_url().await;
-      Config::new(url, None)
+      Config::new(crate::auth::ask_url()?, None)
     };
 
-    let token = crate::auth::get_tty_token(&mut config, config_path).await;
+    let token = crate::auth::browser_login(ui, &mut config, config_path).await?;
     Ok(ApiClient::new(token, config.app_url))
   }
 
@@ -268,16 +266,16 @@ fn check_server_version(headers: &HeaderMap) -> bool {
     .and_then(|v| v.to_str().ok())
   {
     if version != env!("CARGO_PKG_VERSION") {
-      warn!(
-        "Warning: Server version ({version}) does not match client version ({}). Consider updating your CLI.",
+      Ui::detect().warn(format!(
+        "Server version ({version}) does not match client version ({}). Consider updating your CLI.",
         env!("CARGO_PKG_VERSION")
-      );
+      ));
       false
     } else {
       true
     }
   } else {
-    warn!("Warning: Server did not provide version information. Consider updating your CLI.");
+    Ui::detect().warn("Server did not provide version information. Consider updating your CLI.");
     false
   }
 }
@@ -299,7 +297,7 @@ mod test {
   };
 
   use super::{ApiClient, PushInfoResult, check_server_version};
-  use crate::config::Config;
+  use crate::{config::Config, ui::Ui};
 
   fn client(server: &MockServer) -> ApiClient {
     ApiClient::new("tok".into(), Url::parse(&server.uri()).unwrap())
@@ -397,7 +395,7 @@ mod test {
     let server = MockServer::start().await;
     mock_token(&server, true).await;
     let config = Config::new(Url::parse(&server.uri()).unwrap(), Some("tok".into()));
-    let client = ApiClient::build(Some(config), None, None, false)
+    let client = ApiClient::build(Some(config), None, None, Ui { tty: false })
       .await
       .unwrap();
     assert_eq!(client.token, "tok");
@@ -412,7 +410,7 @@ mod test {
       Some("tok".into()),
     );
     let url = Url::parse(&server.uri()).unwrap();
-    let client = ApiClient::build(Some(config), Some(url.clone()), None, false)
+    let client = ApiClient::build(Some(config), Some(url.clone()), None, Ui { tty: false })
       .await
       .unwrap();
     assert_eq!(client.url, url);
@@ -426,7 +424,7 @@ mod test {
 
     // Invalid token
     let config = Config::new(url.clone(), Some("tok".into()));
-    let err = err_string(ApiClient::build(Some(config), None, None, false).await);
+    let err = err_string(ApiClient::build(Some(config), None, None, Ui { tty: false }).await);
     assert!(err.contains("Token validation failed"), "{err}");
 
     // Validation request fails (connection refused)
@@ -434,17 +432,17 @@ mod test {
       Url::parse("http://127.0.0.1:1/").unwrap(),
       Some("tok".into()),
     );
-    let err = err_string(ApiClient::build(Some(config), None, None, false).await);
+    let err = err_string(ApiClient::build(Some(config), None, None, Ui { tty: false }).await);
     assert!(err.contains("Token validation failed"), "{err}");
 
     // No token
     let config = Config::new(url.clone(), None);
-    let err = err_string(ApiClient::build(Some(config), None, None, false).await);
+    let err = err_string(ApiClient::build(Some(config), None, None, Ui { tty: false }).await);
     assert!(err.contains("Token not set"), "{err}");
-    let err = err_string(ApiClient::build(None, Some(url), None, false).await);
+    let err = err_string(ApiClient::build(None, Some(url), None, Ui { tty: false }).await);
     assert!(err.contains("Token not set"), "{err}");
 
-    let err = err_string(ApiClient::build(None, None, None, false).await);
+    let err = err_string(ApiClient::build(None, None, None, Ui { tty: false }).await);
     assert!(err.contains("Cli not configured"), "{err}");
   }
 

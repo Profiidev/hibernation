@@ -7,10 +7,9 @@ use centaurus::{
 };
 use clap::{Parser, Subcommand};
 use shared::sig::KeyPair;
-use tracing::{info, warn};
 use url::Url;
 
-use crate::{api::ApiClient, config::Config, push};
+use crate::{api::ApiClient, config::Config, push, ui::Ui};
 
 const SIGING_KEY_ENV_VAR: &str = "HIBERNATION_SIGNING_KEY";
 
@@ -33,10 +32,10 @@ pub struct Cli {
 pub enum Commands {
   /// Set the URL of the Hibernation server to connect to.
   SetUrl {
-    /// The URL to use for future connections to the Hibernation server.
+    /// The URL to use for future connections to the Hibernation server. Asked for if missing.
     // Own id, otherwise clap merges it with the global `--url` arg
     #[arg(id = "new_url", value_name = "URL")]
-    url: Url,
+    url: Option<Url>,
   },
   /// Authenticate with a Hibernation server.
   Auth {
@@ -53,9 +52,9 @@ pub enum AuthenticatedCommand {
   Test,
   /// Push the given paths and all their dependencies to the given cache on the Hibernation server.
   Push {
-    /// The cache to push to.
-    cache: String,
-    /// The paths to push.
+    /// The cache to push to. Asked for if missing.
+    cache: Option<String>,
+    /// The paths to push. Asked for if missing.
     paths: Vec<String>,
     /// Only upload the given paths and not its dependencies.
     #[arg(long)]
@@ -75,18 +74,25 @@ pub enum AuthenticatedCommand {
   },
   /// Delete the given paths from the given cache on the Hibernation server.
   Delete {
-    /// The cache to delete from.
-    cache: String,
-    /// The store paths to delete, dependencies are not deleted.
-    #[arg(required = true)]
+    /// The cache to delete from. Asked for if missing.
+    cache: Option<String>,
+    /// The store paths to delete, dependencies are not deleted. Asked for if missing.
     paths: Vec<String>,
   },
 }
 
 impl Cli {
   pub async fn run(self, config: Option<Config>, url: Option<Url>, tty: bool) -> Result<()> {
+    let ui = Ui { tty };
     match self.command {
       Commands::SetUrl { url } => {
+        let url = match url {
+          Some(url) => url,
+          None if tty => crate::auth::ask_url()?,
+          None => {
+            bail!("No URL given");
+          }
+        };
         let mut config = config.unwrap_or_else(|| Config::new(url.clone(), None));
         config.app_url = url;
         config
@@ -111,14 +117,14 @@ impl Cli {
             .save(self.config)
             .await
             .context("Failed to save config")?;
-          info!("Token saved successfully.");
+          ui.info("Token saved successfully.");
         } else if tty {
-          crate::auth::get_tty_token(&mut config, self.config).await;
+          crate::auth::browser_login(ui, &mut config, self.config).await?;
         } else {
           bail!("No token given. Pass it as an argument or run this in a terminal to log in.");
         }
       }
-      Commands::AuthenticatedCommand(cmd) => cmd.run(config, url, self.config, tty).await?,
+      Commands::AuthenticatedCommand(cmd) => cmd.run(config, url, self.config, ui).await?,
     }
     Ok(())
   }
@@ -130,14 +136,15 @@ impl AuthenticatedCommand {
     config: Option<Config>,
     url: Option<Url>,
     config_path: Option<PathBuf>,
-    tty: bool,
+    ui: Ui,
   ) -> Result<()> {
-    let client = ApiClient::build(config, url, config_path, tty).await?;
+    let client = ApiClient::build(config, url, config_path, ui).await?;
 
     match self {
       AuthenticatedCommand::Test => {
-        client.test().await.context("Test request failed")?;
-        info!("Test request succeeded.");
+        let test = async { client.test().await.context("Test request failed") };
+        ui.task("Sending a test request", "Test request succeeded.", test)
+          .await?;
       }
       AuthenticatedCommand::Push {
         cache,
@@ -151,6 +158,7 @@ impl AuthenticatedCommand {
         let signing_key = load_signing_key(key)
           .await
           .context("Failed to load signing key")?;
+        let (cache, paths) = ask_target(ui, cache, paths, "push")?;
         push::push_paths(
           client,
           cache,
@@ -166,18 +174,19 @@ impl AuthenticatedCommand {
         .await?;
       }
       AuthenticatedCommand::Delete { cache, paths } => {
+        let (cache, paths) = ask_target(ui, cache, paths, "delete")?;
         let res = client
           .delete_paths(cache, paths)
           .await
           .context("Failed to delete paths")?;
         for path in &res.deleted {
-          info!("Deleted {path}");
+          ui.info(format!("Deleted {path}"));
         }
         for path in &res.not_found {
-          warn!("{path} is not in the cache");
+          ui.warn(format!("{path} is not in the cache"));
         }
         for path in &res.denied {
-          warn!("Token is not allowed to delete {path}");
+          ui.warn(format!("Token is not allowed to delete {path}"));
         }
         if !res.denied.is_empty() {
           bail!("{} paths could not be deleted", res.denied.len());
@@ -186,6 +195,34 @@ impl AuthenticatedCommand {
     }
     Ok(())
   }
+}
+
+/// The cache and paths of a push or delete, asked for in a terminal when missing.
+fn ask_target(
+  ui: Ui,
+  cache: Option<String>,
+  mut paths: Vec<String>,
+  action: &str,
+) -> Result<(String, Vec<String>)> {
+  let cache = match cache {
+    Some(cache) => cache,
+    None if ui.tty => cliclack::input(format!("Cache to {action}"))
+      .placeholder("e.g. main")
+      .interact()?,
+    None => {
+      bail!("No cache given");
+    }
+  };
+  if paths.is_empty() {
+    if !ui.tty {
+      bail!("No paths given");
+    }
+    let input: String = cliclack::input(format!("Paths to {action}"))
+      .placeholder("space separated, e.g. ./result /nix/store/...")
+      .interact()?;
+    paths = input.split_whitespace().map(Into::into).collect();
+  }
+  Ok((cache, paths))
 }
 
 async fn load_signing_key(path: Option<PathBuf>) -> Result<KeyPair> {
@@ -208,8 +245,10 @@ mod test {
   use tempfile::TempDir;
   use url::Url;
 
-  use super::{AuthenticatedCommand, Cli, Commands, SIGING_KEY_ENV_VAR, load_signing_key};
-  use crate::config::Config;
+  use super::{
+    AuthenticatedCommand, Cli, Commands, SIGING_KEY_ENV_VAR, ask_target, load_signing_key,
+  };
+  use crate::{config::Config, ui::Ui};
 
   const SECRET: &str = "testing:iDTfQV9yVOwU/VFPVW6Zh/l9Ibdh1W6KurGI6KAVF/hKRlL9bp2evH0Bj/+LceiF4gbzl7sSgS8Fcj8fTiIeJA==";
   const PUBLIC: &str = "testing:SkZS/W6dnrx9AY//i3HoheIG85e7EoEvBXI/H04iHiQ=";
@@ -241,7 +280,7 @@ mod test {
     let cli = parse(&["set-url", "https://cache.example.com"]);
     assert!(cli.url.is_none() && cli.config.is_none());
     assert!(
-      matches!(cli.command, Commands::SetUrl { url: u } if u == url("https://cache.example.com"))
+      matches!(cli.command, Commands::SetUrl { url: u } if u == Some(url("https://cache.example.com")))
     );
     assert_eq!(
       parse_err(&["set-url", "not a url"]),
@@ -250,8 +289,9 @@ mod test {
     // Positional and global --url are distinct
     let cli = parse(&["set-url", "--url", "http://old/", "http://new/"]);
     assert_eq!(cli.url, Some(url("http://old/")));
-    assert!(matches!(cli.command, Commands::SetUrl { url: u } if u == url("http://new/")));
-    assert_eq!(parse_err(&["set-url"]), ErrorKind::MissingRequiredArgument);
+    assert!(matches!(cli.command, Commands::SetUrl { url: u } if u == Some(url("http://new/"))));
+    // asked for in a terminal
+    assert!(Cli::try_parse_from(["hibernation", "set-url"]).is_ok());
   }
 
   #[test]
@@ -287,7 +327,7 @@ mod test {
     else {
       panic!("expected push");
     };
-    assert_eq!(cache, "main");
+    assert_eq!(cache.as_deref(), Some("main"));
     assert!(paths.is_empty());
     assert!(!no_deps && !force && !fail_on_denied);
     assert!(key.is_none());
@@ -321,13 +361,13 @@ mod test {
     else {
       panic!("expected push");
     };
-    assert_eq!(cache, "main");
+    assert_eq!(cache.as_deref(), Some("main"));
     assert_eq!(paths, ["/nix/store/a", "/nix/store/b"]);
     assert!(no_deps && force && fail_on_denied);
     assert_eq!(key, Some(PathBuf::from("key.sec")));
     assert_eq!(threads, 2);
 
-    assert_eq!(parse_err(&["push"]), ErrorKind::MissingRequiredArgument);
+    assert!(Cli::try_parse_from(["hibernation", "push"]).is_ok());
     assert_eq!(
       parse_err(&["push", "main", "--threads", "x"]),
       ErrorKind::ValueValidation
@@ -345,12 +385,10 @@ mod test {
     else {
       panic!("expected delete");
     };
-    assert_eq!(cache, "main");
+    assert_eq!(cache.as_deref(), Some("main"));
     assert_eq!(paths, ["/nix/store/a", "b"]);
-    assert_eq!(
-      parse_err(&["delete", "main"]),
-      ErrorKind::MissingRequiredArgument
-    );
+    // asked for in a terminal
+    assert!(Cli::try_parse_from(["hibernation", "delete"]).is_ok());
   }
 
   #[test]
@@ -425,6 +463,24 @@ mod test {
     let config = Config::load(Some(path)).await.unwrap().unwrap();
     assert_eq!(config.app_url, url("http://b/"));
     assert_eq!(config.token.as_deref(), Some("tok2"));
+  }
+
+  #[tokio::test]
+  async fn missing_inputs_fail_without_a_terminal() {
+    let dir = TempDir::new().unwrap();
+    let (c, _) = cli(&["set-url"], &dir);
+    let err = c.run(None, None, false).await.unwrap_err();
+    assert!(err.to_string().contains("No URL given"), "{err}");
+    let ui = Ui { tty: false };
+    let err = ask_target(ui, None, vec!["a".into()], "push").unwrap_err();
+    assert!(err.to_string().contains("No cache given"), "{err}");
+    let err = ask_target(ui, Some("main".into()), vec![], "delete").unwrap_err();
+    assert!(err.to_string().contains("No paths given"), "{err}");
+    let (cache, paths) = ask_target(ui, Some("main".into()), vec!["a".into()], "push").unwrap();
+    assert_eq!(
+      (cache.as_str(), &paths[..]),
+      ("main", &["a".to_string()][..])
+    );
   }
 
   #[tokio::test]
