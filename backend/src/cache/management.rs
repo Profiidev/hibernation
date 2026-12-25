@@ -318,7 +318,7 @@ async fn edit_cache(
     .cache()
     .by_name(req.name.clone())
     .await?
-    .map_or(false, |c| c.id != path.uuid)
+    .is_some_and(|c| c.id != path.uuid)
   {
     bail!(CONFLICT, "Cache with this name already exists");
   }
