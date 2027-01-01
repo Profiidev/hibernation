@@ -76,9 +76,9 @@
         </p>
       {/if}
       {#each caches as cache}
-        {@const size_gib = size_to_gib(cache.size ?? 0)}
-        {@const quota_gib = size_to_gib(cache.quota)}
-        {@const usage_percent = (size_gib / quota_gib) * 100}
+        {const size_gib = $derived(size_to_gib(cache.size ?? 0))}
+        {const quota_gib = $derived(size_to_gib(cache.quota))}
+        {const usage_percent = $derived((size_gib / quota_gib) * 100)}
         <Button
           class="flex h-24 w-full max-w-150 cursor-pointer flex-col items-start rounded-xl border p-2"
           variant="outline"
@@ -88,10 +88,12 @@
             <h4 class="text-xl font-medium">{cache.name}</h4>
             <Badge
               variant="outline"
-              class={'ml-auto flex items-center ' +
+              class={
+                'ml-auto flex items-center ' +
                 (cache.public
                   ? 'border-green-500 text-green-500'
-                  : 'border-orange-400 text-orange-400')}
+                  : 'border-orange-400 text-orange-400')
+              }
             >
               {#if cache.public}
                 <LockOpen />
@@ -111,11 +113,13 @@
             min={0}
             max={quota_gib}
             value={size_gib}
-            class={(usage_percent > 90
-              ? '*:data-[slot=progress-indicator]:bg-red-500'
-              : usage_percent > 70
-                ? '*:data-[slot=progress-indicator]:bg-yellow-500'
-                : '') + ' h-2'}
+            class={
+              (usage_percent > 90
+                ? '*:data-[slot=progress-indicator]:bg-red-500'
+                : usage_percent > 70
+                  ? '*:data-[slot=progress-indicator]:bg-yellow-500'
+                  : '') + ' h-2'
+            }
           />
         </Button>
       {/each}

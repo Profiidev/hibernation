@@ -111,13 +111,16 @@
               <Label class="flex items-center gap-2 capitalize">
                 <Checkbox
                   checked={rule[action]}
-                  disabled={disabled ||
+                  disabled={
+                    disabled ||
                     // view-only caches can't grant push/delete, unchecking stays allowed
                     (action !== 'pull' &&
                       !rule[action] &&
-                      !canWrite(rule.cache))}
+                      !canWrite(rule.cache))
+                  }
                   onCheckedChange={(checked) =>
-                    update(i, { [action]: checked })}
+                    update(i, { [action]: checked })
+                  }
                 />
                 {action}
               </Label>
@@ -134,7 +137,8 @@
                 onchange={(e) =>
                   update(i, {
                     include: linesToPatterns(e.currentTarget.value)
-                  })}
+                  })
+                }
               />
             </Label>
             <Label class="flex flex-col items-start gap-1">
@@ -147,15 +151,15 @@
                 onchange={(e) =>
                   update(i, {
                     exclude: linesToPatterns(e.currentTarget.value)
-                  })}
+                  })
+                }
               />
             </Label>
           </div>
           <p class="text-muted-foreground text-sm">
-            Patterns match the store path name after the hash, e.g. <code
-              >myapp-1.0</code
-            >. A path is allowed if it matches any include and no exclude
-            pattern.
+            Patterns match the store path name after the hash, e.g.
+            <code>myapp-1.0</code>. A path is allowed if it matches any include
+            and no exclude pattern.
           </p>
           <div class="flex flex-col gap-2">
             <Label class="flex flex-col items-start gap-1">
@@ -177,16 +181,16 @@
               Test patterns
             </Button>
             {#if results[i]}
-              {@const result = results[i]}
+              {const result = $derived(results[i])}
               {#if result.error}
                 <p class="text-destructive text-sm">{result.error}</p>
               {:else}
                 <ul class="font-mono text-sm">
                   {#each result.samples as sample, s (s)}
                     <li
-                      class={sample.allowed
-                        ? 'text-green-600'
-                        : 'text-destructive'}
+                      class={
+                        sample.allowed ? 'text-green-600' : 'text-destructive'
+                      }
                     >
                       {sample.allowed ? 'allowed' : 'denied'}: {sample.path}
                     </li>

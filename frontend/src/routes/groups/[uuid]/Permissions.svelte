@@ -81,7 +81,11 @@
       {/snippet}
     </Collapsible.Trigger>
     <Collapsible.Content>
-      {#if user?.permissions.includes(Permission.CACHE_CREATE) || user?.permissions.includes(Permission.CACHE_VIEW) || user?.permissions.includes(Permission.CACHE_EDIT)}
+      {#if
+        user?.permissions.includes(Permission.CACHE_CREATE) ||
+        user?.permissions.includes(Permission.CACHE_VIEW) ||
+        user?.permissions.includes(Permission.CACHE_EDIT)
+      }
         <div class="ml-4">
           {#if user?.permissions.includes(Permission.CACHE_CREATE)}
             <FormCheckbox

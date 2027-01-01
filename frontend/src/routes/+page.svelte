@@ -56,16 +56,18 @@
 </script>
 
 {#snippet usageBar(size: number, quota: number)}
-  {@const usage_percent = (size / quota) * 100}
+  {const usage_percent = $derived((size / quota) * 100)}
   <Progress
     min={0}
     max={quota}
     value={size}
-    class={(usage_percent > 90
-      ? '*:data-[slot=progress-indicator]:bg-red-500'
-      : usage_percent > 70
-        ? '*:data-[slot=progress-indicator]:bg-yellow-500'
-        : '') + ' h-2'}
+    class={
+      (usage_percent > 90
+        ? '*:data-[slot=progress-indicator]:bg-red-500'
+        : usage_percent > 70
+          ? '*:data-[slot=progress-indicator]:bg-yellow-500'
+          : '') + ' h-2'
+    }
   />
 {/snippet}
 
@@ -165,9 +167,9 @@
               {:else}
                 <ul class="flex flex-col gap-3">
                   {#each caches as cache}
-                    {@const size = size_to_gib(cache.size ?? 0)}
-                    {@const quota = size_to_gib(cache.quota)}
-                    {@const usage = percent(size, quota)}
+                    {const size = $derived(size_to_gib(cache.size ?? 0))}
+                    {const quota = $derived(size_to_gib(cache.quota))}
+                    {const usage = $derived(percent(size, quota))}
                     <li>
                       <a
                         class="flex flex-col gap-1 hover:underline"
@@ -222,7 +224,8 @@
                         ]}
                         title={`Expires ${formatDate(token.exp)}`}
                       >
-                        Expires {relativeTime(token.exp)} · {token.last_used
+                        Expires {relativeTime(token.exp)} ·
+                        {token.last_used
                           ? `used ${relativeTime(token.last_used)}`
                           : 'never used'}
                       </p>
