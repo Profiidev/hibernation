@@ -76,9 +76,9 @@
         </p>
       {/if}
       {#each caches as cache}
-        {@const size_gib = size_to_gib(cache.size ?? 0)}
-        {@const quota_gib = size_to_gib(cache.quota)}
-        {@const usage_percent = (size_gib / quota_gib) * 100}
+        {const size_gib = $derived(size_to_gib(cache.size ?? 0))}
+        {const quota_gib = $derived(size_to_gib(cache.quota))}
+        {const usage_percent = $derived((size_gib / quota_gib) * 100)}
         <Button
           class="flex h-24 w-full max-w-150 cursor-pointer flex-col items-start rounded-xl border p-2"
           variant="outline"

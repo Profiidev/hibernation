@@ -181,7 +181,7 @@
               Test patterns
             </Button>
             {#if results[i]}
-              {@const result = results[i]}
+              {const result = $derived(results[i])}
               {#if result.error}
                 <p class="text-destructive text-sm">{result.error}</p>
               {:else}
