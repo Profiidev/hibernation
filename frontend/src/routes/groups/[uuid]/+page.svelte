@@ -176,10 +176,12 @@
                 key="users"
                 label="Group Members"
                 disabled={readonly || props.disabled}
-                data={users?.map((user) => ({
-                  label: user.name,
-                  value: user.id
-                })) || []}
+                data={
+                  users?.map((user) => ({
+                    label: user.name,
+                    value: user.id
+                  })) || []
+                }
               />
               {#if group?.id !== adminGroup}
                 <Permissions
@@ -191,8 +193,10 @@
               <CacheAccess
                 {caches}
                 bind:mappings
-                disabled={!user?.permissions.includes(Permission.CACHE_EDIT) ||
-                  isLoading}
+                disabled={
+                  !user?.permissions.includes(Permission.CACHE_EDIT) ||
+                  isLoading
+                }
               />
             </div>
           </div>
@@ -219,8 +223,8 @@
             {:else}
               <Save />
             {/if}
-            {isError ? 'Retry' : 'Save Changes'}</Button
-          >
+            {isError ? 'Retry' : 'Save Changes'}
+          </Button>
         </div>
       {/snippet}
     </BaseForm>

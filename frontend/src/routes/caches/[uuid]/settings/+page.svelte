@@ -252,8 +252,8 @@
           {:else}
             <Save />
           {/if}
-          Save Changes</Button
-        >
+          Save Changes
+        </Button>
       </div>
     {/snippet}
   </BaseForm>

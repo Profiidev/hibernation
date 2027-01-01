@@ -20,7 +20,8 @@
 <button
   type="button"
   onclick={() =>
-    onUnsupportedFile(new File([''], 'x.gif', { type: 'image/gif' }))}
+    onUnsupportedFile(new File([''], 'x.gif', { type: 'image/gif' }))
+  }
 >
   unsupported
 </button>

@@ -88,10 +88,12 @@
             <h4 class="text-xl font-medium">{cache.name}</h4>
             <Badge
               variant="outline"
-              class={'ml-auto flex items-center ' +
+              class={
+                'ml-auto flex items-center ' +
                 (cache.public
                   ? 'border-green-500 text-green-500'
-                  : 'border-orange-400 text-orange-400')}
+                  : 'border-orange-400 text-orange-400')
+              }
             >
               {#if cache.public}
                 <LockOpen />
@@ -111,11 +113,13 @@
             min={0}
             max={quota_gib}
             value={size_gib}
-            class={(usage_percent > 90
-              ? '*:data-[slot=progress-indicator]:bg-red-500'
-              : usage_percent > 70
-                ? '*:data-[slot=progress-indicator]:bg-yellow-500'
-                : '') + ' h-2'}
+            class={
+              (usage_percent > 90
+                ? '*:data-[slot=progress-indicator]:bg-red-500'
+                : usage_percent > 70
+                  ? '*:data-[slot=progress-indicator]:bg-yellow-500'
+                  : '') + ' h-2'
+            }
           />
         </Button>
       {/each}

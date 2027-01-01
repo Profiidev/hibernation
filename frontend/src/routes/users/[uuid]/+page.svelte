@@ -251,8 +251,10 @@
     {#if allowSpecialEdit && userInfo?.oidc_user}
       <Button
         variant="secondary"
-        class={'mr-2 cursor-pointer' +
-          (!allowSpecialEdit || userInfo?.oidc_user ? ' ml-auto' : '')}
+        class={
+          'mr-2 cursor-pointer' +
+          (!allowSpecialEdit || userInfo?.oidc_user ? ' ml-auto' : '')
+        }
         onclick={() => (convertOpen = true)}
         disabled={readonly}
       >
@@ -261,11 +263,13 @@
       </Button>
     {/if}
     <Button
-      class={'cursor-pointer' +
+      class={
+        'cursor-pointer' +
         (!(allowSpecialEdit && !userInfo?.oidc_user) &&
         !(allowSpecialEdit && userInfo?.oidc_user)
           ? ' ml-auto'
-          : '')}
+          : '')
+      }
       onclick={() => (deleteOpen = true)}
       variant="destructive"
       disabled={readonly}
@@ -309,8 +313,8 @@
                   }}
                 >
                   <RotateCcw />
-                  Reset Avatar</Button
-                >
+                  Reset Avatar
+                </Button>
               </div>
               <FormInput
                 {...props}
@@ -378,8 +382,8 @@
               {:else}
                 <Save />
               {/if}
-              {isError ? 'Retry' : 'Save Changes'}</Button
-            >
+              {isError ? 'Retry' : 'Save Changes'}
+            </Button>
           </div>
         {/snippet}
       </BaseForm>

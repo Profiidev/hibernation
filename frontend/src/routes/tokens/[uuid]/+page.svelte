@@ -141,7 +141,8 @@
       <ArrowLeft class="size-5" />
     </Button>
     <h3 class="flex text-xl font-medium">
-      Token: {#if !tokenInfo}
+      Token:
+      {#if !tokenInfo}
         <Skeleton class="ml-2 h-7 w-20" />
       {:else}
         {tokenInfo.name}
@@ -187,8 +188,8 @@
                 minValue={today(getLocalTimeZone())}
                 disabled={readonly}
               />
-              <Label
-                >Token
+              <Label>
+                Token
                 {#if token}
                   <span class="text-destructive">
                     (Can not be viewed again!)
@@ -259,8 +260,8 @@
               {:else}
                 <Save />
               {/if}
-              {isError ? 'Retry' : 'Save Changes'}</Button
-            >
+              {isError ? 'Retry' : 'Save Changes'}
+            </Button>
           </div>
         {/snippet}
       </BaseForm>

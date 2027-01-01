@@ -61,11 +61,13 @@
     min={0}
     max={quota}
     value={size}
-    class={(usage_percent > 90
-      ? '*:data-[slot=progress-indicator]:bg-red-500'
-      : usage_percent > 70
-        ? '*:data-[slot=progress-indicator]:bg-yellow-500'
-        : '') + ' h-2'}
+    class={
+      (usage_percent > 90
+        ? '*:data-[slot=progress-indicator]:bg-red-500'
+        : usage_percent > 70
+          ? '*:data-[slot=progress-indicator]:bg-yellow-500'
+          : '') + ' h-2'
+    }
   />
 {/snippet}
 
@@ -222,7 +224,8 @@
                         ]}
                         title={`Expires ${formatDate(token.exp)}`}
                       >
-                        Expires {relativeTime(token.exp)} · {token.last_used
+                        Expires {relativeTime(token.exp)} ·
+                        {token.last_used
                           ? `used ${relativeTime(token.last_used)}`
                           : 'never used'}
                       </p>
